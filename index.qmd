@@ -1,11 +1,11 @@
 ---
 title: "Kakadu Pig Modelling"
-subtitle: "Aerial shooting and weather effects on feral pigs in the East Alligator region of Kakadu NP"
+subtitle: "Aerial shooting, weather and cyclone effects on feral pigs in the East Alligator region of Kakadu NP"
 ---
 
-Here we show the results of investigating the responses of feral pigs in the East Alligator region of Kakadu National Park to aerial shooting, real-time and daily-averaged weather variables. We also show their space use, and how that changes seasonally, sub-seasonally, and monthly, and generate seasonal predictions of their distribution and connectivity, also for the wet and dry seasons.
+Here we show the results of investigating the responses of feral pigs in the East Alligator region of Kakadu National Park to aerial shooting, real-time and daily-averaged weather variables, and a tropical cyclone. We also show their space use, and how that changes seasonally, sub-seasonally, and monthly, and generate seasonal predictions of their distribution and connectivity, also for the wet and dry seasons.
 
-There are a number of analyses that we conducted to investigate the movement and habitat selection behaviour of the pigs, as well as their responses to weather variables and aerial shooting. The analyses include:
+There are a number of analyses that we conducted to investigate the movement and habitat selection behaviour of the pigs, as well as their responses to weather, aerial shooting and cyclones. The analyses include:
 
 [**Data Preparation**](data_preparation_east_alligator.qmd)\
 Removing outliers by filtering by maximum observed speed for accurate location fixes, converting to a step format for downstream analyses, and adding covariate values to the steps, including fine-scale weather, daily averages of weather, and vegetation and terrain values at the ends of the steps.
@@ -14,13 +14,31 @@ Removing outliers by filtering by maximum observed speed for accurate location f
 The home ranges of the pigs, and how their space use changed seasonally, sub-seasonally, and monthly.
 
 [**Revisitation Analysis**](revisitation_analysis.qmd)\
-The areas were revisited most by the pigs, and what vegetation classes did that occur in.
+The areas that were revisited most by the pigs, and what vegetation classes they occurred in.
+
+## Behavioural Responses
 
 [**Weather Responses**](weather_analysis_acute_east_alligator.qmd)\
 The movement and habitat selection responses of the pigs to fine-scale weather variables, and daily-averaged weather variables.
 
 [**Shooting Responses**](shooting_analysis_east_alligator.qmd)\
-The responses of the pigs to aerial shooting. We assessed how their movement changed directly before and after shooting events, compared to controls of 5 days before the shooting events, and for individuals that were more than 10 km away from the shooting events.
+The responses of the pigs to aerial shooting. We assessed how their movement and vegetation use changed directly before and after shooting events, compared to controls of the same pigs at the same time of day, 5 days before the shooting events.
 
-[**deepSSF**](deepSSF.qmd)\
+[**Cyclone Responses**](cyclone_analysis_east_alligator.qmd)\
+The responses of the pigs to tropical cyclone Fina, which passed to the north of the study area in November 2025. We compared the pigs' movement, vegetation use and space use (MCPs) over the period when the cyclone was close to the study area to pre-cyclone and post-cyclone periods of the same length and times of day.
+
+## deepSSF
+
 Fitting deep learning step selection functions (deepSSF) for modelling and predicting the distribution and connectivity of feral pigs.
+
+[**Model Fitting**](deepssf_piggies_train.ipynb)\
+Fitting a deepSSF model to the GPS data of the feral pigs.
+
+[**Predictions**](deepssf_piggies_predict_hab-prob_start.ipynb)\
+Generating predictions of feral pig movement from the trained deepSSF model.
+
+[**Inference**](deepssf_piggies_inference_landcover.ipynb)\
+Interrogating the trained deepSSF model: how selection of each landcover class, and the movement kernel, change with time of day, time of year and weather.
+
+[**Habitat Selection Explorer**](deepssf_habitat_explorer.qmd)\
+An interactive map of the model's habitat-selection surface for a chosen hour, season and weather preset, with the log selection ratio of each landcover class.
