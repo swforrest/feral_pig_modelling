@@ -25,26 +25,38 @@ website:
         href: space_use_monthly-mcp_east_alligator.qmd
       - text: "Revisitation"
         href: revisitation_analysis.qmd
-      - text: "Weather Responses"
-        href: weather_analysis_acute_east_alligator.qmd
-      - text: "Shooting Responses"
-        href: shooting_analysis_east_alligator.qmd
+      - text: "Behavioural Responses"
+        menu:
+        - text: "Weather Responses"
+          href: weather_analysis_acute_east_alligator.qmd
+        - text: "Shooting Responses"
+          href: shooting_analysis_east_alligator.qmd
+        - text: "Cyclone Responses"
+          href: cyclone_analysis_east_alligator.qmd
       - text: "deepSSF"
-        href: deepSSF.qmd
+        menu:
+        - text: "Model Fitting"
+          href: deepssf_piggies_train.ipynb
+        - text: "Predictions"
+          href: deepssf_piggies_predict_hab-prob_start.ipynb
+        - text: "Inference"
+          href: deepssf_piggies_inference_landcover.ipynb
+        - text: "Habitat Selection Explorer"
+          href: deepssf_habitat_explorer.qmd
         
     right:
       - icon: github
         href: https://github.com/swforrest/feral_pig_modelling
         
-  sidebar:
-      - title: "deepSSF"
-        style: floating
-        contents: 
-          - deepSSF.qmd
-          - deepssf_piggies_train.ipynb
-          - deepssf_piggies_predict_hab-prob_start.ipynb
-          - deepssf_piggies_inference_landcover.ipynb
-          - deepssf_habitat_explorer.qmd
+  # sidebar:
+  #     - title: "deepSSF"
+  #       style: floating
+  #       contents: 
+  #         - deepSSF.qmd
+  #         - deepssf_piggies_train.ipynb
+  #         - deepssf_piggies_predict_hab-prob_start.ipynb
+  #         - deepssf_piggies_inference_landcover.ipynb
+  #         - deepssf_habitat_explorer.qmd
 
 format:
   html:

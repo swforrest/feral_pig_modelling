@@ -1,0 +1,1125 @@
+---
+title: "Cyclone responses"
+subtitle: "East Alligator"
+author: "Scott Forrest"
+date: "`r Sys.Date()`"
+execute: 
+  cache: false
+  warning: false
+bibliography: paperpile.bib
+toc: true
+number-sections: false
+format: 
+  html:
+    self-contained: false
+    code-fold: true
+    code-summary: "Show code"
+    code-tools: true
+    df-print: paged
+    code-line-numbers: true
+    code-overflow: scroll
+    fig-format: png
+    fig-dpi: 300
+editor:
+  source
+abstract: |
+  Here we are looking at how feral pigs in the East Alligator region of Kakadu National Park, Northern Territory, Australia, responded to tropical cyclone Fina, which passed to the north of the study area in November 2025 while the pigs were being tracked. As the cyclone took a couple of days to pass, we compare the period when the cyclone was close to the study area to a pre-cyclone period that ends a couple of days before the cyclone, and a post-cyclone period that starts a couple of days after it, to see whether any changes return to pre-cyclone levels. All three periods are the same length and cover the same times of day, and there was no shooting during them.
+  
+  We look at changes in the pigs' movement (step lengths and displacement), their habitat use (the proportion of time they spend in different vegetation classes) and their space use (minimum convex polygons).
+---
+
+# Load packages
+
+```{r}
+#| label: packages
+#| message: false
+#| warning: false
+
+library(tidyverse)
+packages <- c("amt", "lubridate",
+              "terra", "sf",
+              "beepr", "tictoc",
+              "leaflet", "tidyterra",
+              "jsonlite", "patchwork")
+walk(packages, require, character.only = T)
+
+```
+
+# Create directories for outputs
+
+```{r}
+
+# general outputs directory
+outputs_dir <- "outputs/east_alligator/cyclone_responses/"
+dir.create(outputs_dir, showWarnings = FALSE, recursive = TRUE)
+
+# for plots with veg categories
+outputs_veg_dir <- file.path(outputs_dir, "veg/")
+dir.create(outputs_veg_dir, showWarnings = FALSE, recursive = TRUE)
+
+```
+
+# Import GPS tracking data
+
+```{r}
+
+pig_all_steps <- read_csv("data/pigs_east_alligator_steps_covs_20261015.csv")
+
+# Convert timezone after import (resets to GMT)
+pig_all_steps <- pig_all_steps %>% 
+  mutate(
+    t1_  = with_tz(t1_, tzone = "Australia/Darwin"),
+    t2_ = with_tz(t2_, tzone = "Australia/Darwin")
+    )
+
+```
+
+## Create sf object of pig data
+
+```{r}
+
+# convert to an sf object (x1_/y1_ are in GDA94 / GA Lambert, EPSG:3112)
+# and reproject to WGS84 (EPSG:4326) for leaflet
+pig_all_steps_sf <- pig_all_steps %>%
+  st_as_sf(coords = c("x1_", "y1_"), crs = 3112) %>%
+  st_transform(crs = 4326)
+
+```
+
+## Create a bounding box around the pig data to crop the shooting data and other layers by
+
+```{r}
+
+pig_aoi <- st_bbox(pig_all_steps_sf) %>% 
+  st_as_sfc() %>% 
+  st_transform(crs = 3112) %>% 
+  st_buffer(dist = 2500) %>%
+  st_bbox() %>% # the buffer creates curved corners so we need to get the bounding box of the buffered area
+  st_as_sfc()
+
+# save the bounding box as a shapefile
+# pig_aoi %>% 
+#   st_transform(crs = 4326) %>%
+#   st_write("mapping/pig_aoi_wgs84.geojson", driver = "GeoJSON", delete_dsn = TRUE)
+
+```
+
+# Cyclone data
+
+## Import cyclone data
+
+We import the track of cyclone Fina. The json is a plain array of track points every 3 hours (not GeoJSON), with the time (`t_ms`, milliseconds since 1970-01-01 UTC), the location of the cyclone centre (`lat`, `lon`), the maximum wind speed (`wind`, knots), the central pressure (`pres`, hPa) and the radii of 34, 50 and 64 knot winds (`r34_m`, `r50_m`, `r64_m`, metres).
+
+```{r}
+
+# Import json of cyclone track. fromJSON simplifies the array of records
+# into a data frame
+cyclone_track <- jsonlite::fromJSON("data/cyclone_fina_2025.json") %>%
+  as_tibble() %>%
+  mutate(
+    t_ = as.POSIXct(t_ms / 1000, origin = "1970-01-01", tz = "UTC") %>%
+      with_tz(tzone = "Australia/Darwin")
+  )
+
+# track points as an sf object (WGS84, to match pig_all_steps_sf)
+cyclone_track_sf <- cyclone_track %>%
+  st_as_sf(coords = c("lon", "lat"), crs = 4326, remove = FALSE)
+
+# track as a single line (do_union = FALSE keeps the points in time order)
+cyclone_track_line <- cyclone_track_sf %>%
+  summarise(do_union = FALSE) %>%
+  st_cast("LINESTRING")
+
+```
+
+## Plot the cyclone track relative to the pig data
+
+The cyclone centre is coloured by maximum wind speed, and the shaded circles show the radius of 34 knot (gale force) winds at each time. Click a point for its time, wind speed and pressure. The red box is the extent of the pig GPS data.
+
+```{r}
+#| label: cyclone-map
+#| message: false
+#| warning: false
+
+wind_pal <- colorNumeric("inferno", domain = cyclone_track_sf$wind, reverse = TRUE)
+
+cyclone_map <- leaflet() %>%
+  addProviderTiles(providers$Esri.WorldImagery, group = "Satellite") %>%
+  addProviderTiles(providers$OpenStreetMap, group = "Map") %>%
+  # radius of 34 kt winds (only where it has been estimated, i.e. > 0)
+  addCircles(data = cyclone_track_sf %>% filter(r34_m > 0),
+             radius = ~r34_m,
+             color = ~wind_pal(wind), weight = 1,
+             fillOpacity = 0.05, opacity = 0.4,
+             group = "34 kt wind radius") %>%
+  addPolylines(data = cyclone_track_line, color = "white", weight = 2,
+               group = "Cyclone track") %>%
+  addCircleMarkers(data = cyclone_track_sf,
+                   radius = 5, stroke = FALSE, fillOpacity = 1,
+                   fillColor = ~wind_pal(wind),
+                   popup = ~paste0("<b>", format(t_, "%d %b %Y %H:%M"), " (ACST)</b><br>",
+                                   "Max wind: ", wind, " kt<br>",
+                                   "Pressure: ", pres, " hPa<br>",
+                                   "34 kt radius: ", round(r34_m / 1000), " km"),
+                   group = "Cyclone track") %>%
+  addPolygons(data = pig_aoi %>% st_transform(crs = 4326),
+              color = "red", weight = 2, fill = FALSE,
+              group = "Pig GPS extent") %>%
+  addLegend(pal = wind_pal, values = cyclone_track_sf$wind,
+            title = "Max wind (kt)", position = "bottomright") %>%
+  addLayersControl(baseGroups = c("Satellite", "Map"),
+                   overlayGroups = c("Cyclone track", "34 kt wind radius", "Pig GPS extent"),
+                   options = layersControlOptions(collapsed = FALSE))
+
+# as for the pig map, open in the system browser when working interactively
+if (interactive()) {
+  map_file <- file.path(outputs_dir, "cyclone_map.html")
+  htmlwidgets::saveWidget(cyclone_map, map_file, selfcontained = TRUE)
+  utils::browseURL(map_file)
+} else {
+  cyclone_map
+}
+
+```
+
+# Cyclone and control periods
+
+The cyclone takes a couple of days to pass the study area, so rather than aligning the pigs' movement to the exact time of an event (as for the shooting), we compare the whole period over which the cyclone passed to two control periods for the same pigs:
+
+- **Pre-cyclone**: ends a couple of days before the cyclone period starts
+- **Cyclone**: when the cyclone centre was within `cyclone_dist_threshold_km` of the pigs
+- **Post-cyclone**: starts a couple of days after the cyclone period ends, to see whether behaviour returns to pre-cyclone levels
+
+The control periods are shifted from the cyclone period by a whole number of days, so all three periods cover the same times of day, which cancels out the strong daily cycle in the pigs' movement. They are also the same length, which matters for displacement and MCP area, as both increase with the length of the period.
+
+## Distance of the cyclone centre to the study area
+
+The distance is measured from the cyclone centre to the mean of all of the pig GPS locations while the cyclone was being tracked.
+
+```{r}
+
+# reference point for the study area: the mean of all pig GPS locations
+# while the cyclone was being tracked (x1_/y1_ are in EPSG:3112, metres)
+pig_ref_point <- pig_all_steps %>%
+  filter(t1_ >= min(cyclone_track$t_), t1_ <= max(cyclone_track$t_)) %>%
+  summarise(x = mean(x1_), y = mean(y1_)) %>%
+  st_as_sf(coords = c("x", "y"), crs = 3112)
+
+# distance (km) from the cyclone centre to the reference point at each track time
+cyclone_track_sf <- cyclone_track_sf %>%
+  mutate(dist_to_pigs_km = as.numeric(
+    st_distance(st_transform(geometry, crs = 3112), st_geometry(pig_ref_point))) / 1000)
+
+# closest approach
+cyclone_track_sf %>%
+  st_drop_geometry() %>%
+  slice_min(dist_to_pigs_km) %>%
+  select(t_, wind, pres, r34_m, dist_to_pigs_km)
+
+```
+
+## Define the periods
+
+```{r}
+
+# the cyclone period is when the cyclone centre was within this distance of the pigs
+cyclone_dist_threshold_km <- 250
+# gap (days) between the cyclone period and each control period
+control_gap_days <- 2
+# add time to the end of the cyclone period to capture persistent behaviour responses
+post_cyclone_duration_days <- 1
+
+# first and last track times within the threshold (the track points are every 3 hours)
+cyclone_within <- cyclone_track_sf %>%
+  st_drop_geometry() %>%
+  filter(dist_to_pigs_km <= cyclone_dist_threshold_km)
+
+cyclone_start <- min(cyclone_within$t_)
+cyclone_end   <- max(cyclone_within$t_) + days(post_cyclone_duration_days) # add a day to the post-cyclone
+cyclone_duration_hrs <- as.numeric(difftime(cyclone_end, cyclone_start, units = "hours"))
+
+# shift by a whole number of days so the control periods cover the same times of day
+control_shift <- days(ceiling(cyclone_duration_hrs / 24) + control_gap_days)
+
+period_levels <- c("Pre-cyclone", "Cyclone", "Post-cyclone")
+
+periods <- tibble(
+  period = factor(period_levels, levels = period_levels),
+  start  = c(cyclone_start - control_shift, cyclone_start, cyclone_start + control_shift),
+  end    = c(cyclone_end - control_shift, cyclone_end, cyclone_end + control_shift)
+)
+
+periods
+
+period_cols <- c("Pre-cyclone"  = "#009E73",   # bluish green
+                 "Cyclone"      = "#D55E00",   # vermillion
+                 "Post-cyclone" = "#0072B2")   # blue
+
+```
+
+## Check for shooting during the periods
+
+The shooting locations within the extent of the pig data are saved by the shooting analysis. The numbers of shoots within each period, and within the gap either side of each period, should be 0, so that the shooting doesn't confound the cyclone responses.
+
+```{r}
+
+shooting_times <- read_csv("data/filtered_shooting_locations_3112.csv") %>%
+  mutate(shoot_time = with_tz(shoot_time, tzone = "Australia/Darwin"))
+
+periods %>%
+  rowwise() %>%
+  mutate(
+    n_shoots_in_period = sum(between(shooting_times$shoot_time, start, end)),
+    n_shoots_incl_gap  = sum(between(shooting_times$shoot_time,
+                                     start - days(control_gap_days),
+                                     end + days(control_gap_days)))
+  ) %>%
+  ungroup()
+
+```
+
+## Plot the periods
+
+The shaded areas are the three periods. The top panel is the distance of the cyclone centre to the pigs (with the threshold that defines the cyclone period as the dashed line), the middle panel is the wind speed recorded at the Jabiru and Oenpelli weather stations, and the bottom panel is the median (line) and interquartile range (ribbon) of the pigs' step lengths, in 3-hour bins.
+
+```{r}
+#| fig-width: 9
+#| fig-height: 8
+
+timeline_window <- c(min(periods$start) - days(2), max(periods$end) + days(2))
+
+period_rects <- geom_rect(data = periods,
+                          aes(xmin = start, xmax = end, ymin = -Inf, ymax = Inf, fill = period),
+                          alpha = 0.15, inherit.aes = FALSE)
+
+timeline_x <- scale_x_datetime(NULL, limits = timeline_window,
+                               date_breaks = "1 day", date_labels = "%d %b")
+
+# distance of the cyclone centre to the pigs
+p_dist <- cyclone_track_sf %>%
+  st_drop_geometry() %>%
+  ggplot(aes(x = t_, y = dist_to_pigs_km)) +
+  period_rects +
+  geom_hline(yintercept = cyclone_dist_threshold_km, linetype = "dashed") +
+  geom_line() +
+  geom_point(aes(colour = wind)) +
+  scale_colour_viridis_c("Max wind (kt)\nCyclone centre", option = "inferno", direction = -1) +
+  timeline_x +
+  labs(y = "Cyclone distance\nto the pigs (km)", x = NULL)
+
+# wind speed at the weather stations (one value per weather time)
+station_wind <- pig_all_steps %>%
+  filter(between(t1_, timeline_window[1], timeline_window[2])) %>%
+  distinct(weather_datetime, jabru_wind_speed_kmh, onpli_wind_speed_kmh) %>%
+  mutate(weather_datetime = with_tz(weather_datetime, tzone = "Australia/Darwin")) %>%
+  pivot_longer(-weather_datetime, names_to = "station", values_to = "wind_kmh") %>%
+  mutate(station = recode(station,
+                          jabru_wind_speed_kmh = "Jabiru",
+                          onpli_wind_speed_kmh = "Oenpelli"))
+
+p_wind <- station_wind %>%
+  ggplot(aes(x = weather_datetime, y = wind_kmh, linetype = station)) +
+  period_rects +
+  geom_line(linewidth = 0.3) +
+  timeline_x +
+  labs(y = "Wind speed\n(km/h)", x = NULL, linetype = "Station")
+
+# step lengths of all pigs, in 3-hour bins
+sl_timeline <- pig_all_steps %>%
+  filter(between(t1_, timeline_window[1], timeline_window[2])) %>%
+  mutate(bin = floor_date(t1_, "3 hours") + minutes(90)) %>%
+  group_by(bin) %>%
+  summarise(
+    q25 = quantile(sl_, probs = 0.25, na.rm = TRUE),
+    q50 = quantile(sl_, probs = 0.5, na.rm = TRUE),
+    q75 = quantile(sl_, probs = 0.75, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+p_sl_timeline <- sl_timeline %>%
+  ggplot(aes(x = bin)) +
+  period_rects +
+  geom_ribbon(aes(ymin = q25, ymax = q75), alpha = 0.3) +
+  geom_line(aes(y = q50)) +
+  timeline_x +
+  labs(x = "Date", y = "Step length (m)")
+
+(p_dist / p_wind / p_sl_timeline) +
+  plot_layout(guides = "collect") &
+  scale_fill_manual("Period", values = period_cols) &
+  theme_bw() &
+  theme(legend.position = "right",
+        axis.text.x = element_text(angle = 30, hjust = 1))
+
+ggsave(paste0(outputs_dir, "cyclone_periods_timeline.png"),
+       width = 250, height = 200, units = "mm", scale = 0.9, dpi = 600)
+
+```
+
+## Extract the pig GPS locations within each period
+
+For each pig and period, we keep every GPS fix within the period, the time since the start of the period, and the distance from the pig's first location in the period (its displacement).
+
+```{r}
+
+# pig GPS locations in GDA94 / GA Lambert (EPSG:3112), so distances are in metres
+pig_steps_3112 <- pig_all_steps %>%
+  st_as_sf(coords = c("x1_", "y1_"), crs = 3112, remove = FALSE)
+
+period_sequences <- pig_steps_3112 %>%
+  inner_join(periods, by = join_by(between(t1_, start, end))) %>%
+  arrange(name, period, t1_) %>%
+  group_by(name, period) %>%
+  mutate(
+    hrs_since_start = as.numeric(difftime(t1_, start, units = "hours")),
+    dist_to_start_m = as.numeric(st_distance(geometry, geometry[1])),
+    seq_id = paste(name, period, sep = "_")
+  ) %>%
+  ungroup()
+
+```
+
+### Keep the pigs with good GPS coverage in all three periods
+
+Some pigs have many missing fixes in some periods, which would bias the path lengths and MCPs, so we keep only the pigs that have at least `min_fix_coverage` of the expected (half-hourly) fixes in all three periods. This also means that the comparisons between periods are made on the same pigs.
+
+```{r}
+
+min_fix_coverage <- 0.75
+expected_fixes <- cyclone_duration_hrs * 2 + 1 # fixes every 30 minutes
+
+fix_coverage <- period_sequences %>%
+  st_drop_geometry() %>%
+  count(name, period) %>%
+  complete(name, period, fill = list(n = 0)) %>%
+  mutate(coverage = n / expected_fixes)
+
+# proportion of the expected fixes for each pig and period
+fix_coverage %>%
+  select(-n) %>%
+  mutate(coverage = round(coverage, 2)) %>%
+  pivot_wider(names_from = period, values_from = coverage)
+
+pigs_all_periods <- fix_coverage %>%
+  group_by(name) %>%
+  filter(all(coverage >= min_fix_coverage)) %>%
+  distinct(name) %>%
+  pull(name)
+
+period_sequences <- period_sequences %>%
+  filter(name %in% pigs_all_periods)
+
+# number of pigs in the analysis
+length(pigs_all_periods)
+
+```
+
+## Helper functions
+
+```{r}
+
+# summarise a variable in bins of time since the start of the period
+bin_quantiles <- function(data, var, bin_width) {
+  data %>%
+    st_drop_geometry() %>%
+    mutate(bin = floor(hrs_since_start / bin_width) * bin_width + bin_width / 2) %>%
+    group_by(period, bin) %>%
+    summarise(
+      mean = mean({{ var }}, na.rm = TRUE),
+      q25  = quantile({{ var }}, probs = 0.25, na.rm = TRUE),
+      q50  = quantile({{ var }}, probs = 0.5, na.rm = TRUE),
+      q75  = quantile({{ var }}, probs = 0.75, na.rm = TRUE),
+      n    = sum(!is.na({{ var }})),
+      .groups = "drop"
+    )
+}
+
+# The x axis is the time since the start of the period (in hours). All periods
+# start at the same time of day, so the axis is labelled with the time of day
+# (bottom), the day of the period (top), and the nights are shaded
+hrs_limits <- c(0, cyclone_duration_hrs)
+
+# hours since the start of the cyclone period for a vector of times
+hrs_since_cyclone_start <- function(times) {
+  as.numeric(difftime(times, cyclone_start, units = "hours"))
+}
+
+# time of day breaks every 6 hours (00:00, 06:00, 12:00, 18:00)
+clock_breaks <- seq(ceiling_date(cyclone_start, "6 hours"), cyclone_end, by = "6 hours")
+hrs_breaks <- hrs_since_cyclone_start(clock_breaks)
+
+# midnights (the start of each new day) and the middle of each day, for the day labels
+midnight_hrs <- hrs_since_cyclone_start(
+  seq(ceiling_date(cyclone_start, "day"), cyclone_end, by = "day"))
+
+day_dates <- seq(as_date(cyclone_start), as_date(cyclone_end), by = "day")
+day_mid_hrs <- hrs_since_cyclone_start(
+  as.POSIXct(paste(day_dates, "12:00"), tz = "Australia/Darwin"))
+day_labels <- paste("Day", seq_along(day_dates))
+keep_days <- between(day_mid_hrs, hrs_limits[1], hrs_limits[2])
+day_mid_hrs <- day_mid_hrs[keep_days]
+day_labels <- day_labels[keep_days]
+
+# nights (sunset to sunrise) during the cyclone period. The sunrise and sunset
+# times shift by less than a few minutes between the periods
+sun_times <- pig_all_steps %>%
+  filter(date >= as_date(cyclone_start) - 1, date <= as_date(cyclone_end) + 1) %>%
+  group_by(date) %>%
+  summarise(sunrise = first(sunrise), sunset = first(sunset), .groups = "drop") %>%
+  arrange(date) %>%
+  mutate(across(c(sunrise, sunset), ~ with_tz(.x, tzone = "Australia/Darwin")))
+
+nights <- tibble(
+  xmin = hrs_since_cyclone_start(head(sun_times$sunset, -1)),
+  xmax = hrs_since_cyclone_start(tail(sun_times$sunrise, -1))
+)
+
+# nights shaded grey and midnights as dotted lines, to add behind the data
+time_of_day_layers <- list(
+  geom_rect(data = nights, aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf),
+            inherit.aes = FALSE, fill = "grey50", alpha = 0.15),
+  geom_vline(xintercept = midnight_hrs, linetype = "dotted", colour = "grey30", linewidth = 0.3)
+)
+
+scale_x_hrs <- function(day_axis = TRUE) {
+  scale_x_continuous(
+    "Time of day",
+    breaks = hrs_breaks,
+    labels = format(clock_breaks, "%H:%M"),
+    minor_breaks = NULL,
+    sec.axis = if (day_axis) {
+      sec_axis(~ ., breaks = day_mid_hrs, labels = day_labels)
+    } else {
+      waiver()
+    }
+  )
+}
+
+# mean (line) and interquartile range (ribbon) of each period through time.
+# day_axis = FALSE when the plot is stacked below p_cyclone_dist, which has the day labels
+plot_period_bins <- function(bins, y_lab, day_axis = FALSE) {
+  bins %>%
+    ggplot(aes(x = bin, colour = period, fill = period)) +
+    time_of_day_layers +
+    geom_ribbon(aes(ymin = q25, ymax = q75), alpha = 0.2, linewidth = 0.2) +
+    geom_line(aes(y = mean)) +
+    geom_point(aes(y = mean), size = 0.8) +
+    scale_x_hrs(day_axis = day_axis) +
+    scale_colour_manual("", values = period_cols) +
+    scale_fill_manual("", values = period_cols) +
+    coord_cartesian(xlim = hrs_limits) +
+    labs(y = y_lab) +
+    theme_bw() +
+    theme(legend.position = "bottom")
+}
+
+# distance of the cyclone centre to the pigs through the cyclone period, to
+# stack above the plots of the pigs' responses
+p_cyclone_dist <- cyclone_track_sf %>%
+  st_drop_geometry() %>%
+  mutate(hrs_since_start = hrs_since_cyclone_start(t_)) %>%
+  # keep the track times around the cyclone period so the y axis fits them
+  filter(between(hrs_since_start, -6, cyclone_duration_hrs + 6)) %>%
+  ggplot(aes(x = hrs_since_start, y = dist_to_pigs_km)) +
+  time_of_day_layers +
+  geom_line(colour = "grey50") +
+  geom_point(aes(colour = wind), size = 2) +
+  scale_colour_viridis_c("Max wind (kt)\nCyclone centre", option = "inferno", direction = -1) +
+  scale_x_hrs(day_axis = TRUE) +
+  coord_cartesian(xlim = hrs_limits, ylim = c(0, NA)) +
+  labs(x = NULL, y = "Cyclone distance\nto the pigs (km)") +
+  theme_bw() +
+  theme(axis.text.x.bottom = element_blank(),
+        axis.title.x.bottom = element_blank())
+
+# paired differences between the periods for each pig. values needs one row per
+# pig, period and grouping variable (e.g. metric), with the values in `value`
+contrast_levels <- c("Cyclone - Pre-cyclone", "Post-cyclone - Pre-cyclone", "Cyclone - Post-cyclone")
+
+paired_contrasts <- function(values) {
+  values %>%
+    pivot_wider(names_from = period, values_from = value) %>%
+    mutate(
+      `Cyclone - Pre-cyclone`      = Cyclone - `Pre-cyclone`,
+      `Post-cyclone - Pre-cyclone` = `Post-cyclone` - `Pre-cyclone`,
+      `Cyclone - Post-cyclone`     = Cyclone - `Post-cyclone`
+    ) %>%
+    select(-all_of(period_levels)) %>%
+    pivot_longer(all_of(contrast_levels), names_to = "contrast", values_to = "diff") %>%
+    mutate(contrast = factor(contrast, levels = contrast_levels)) %>%
+    filter(!is.na(diff))
+}
+
+# Wilcoxon signed-rank test of whether the paired differences are centred on 0,
+# with Benjamini-Hochberg adjusted p-values across all the tests in the table
+paired_wilcox <- function(diffs, ...) {
+  diffs %>%
+    group_by(...) %>%
+    summarise(
+      n           = sum(!is.na(diff)),
+      median_diff = median(diff, na.rm = TRUE),
+      mean_diff   = mean(diff, na.rm = TRUE),
+      # returns NA when all differences are 0 (e.g. a vegetation class that was never used)
+      p_value     = if (all(diff == 0, na.rm = TRUE)) NA_real_ else
+                      suppressWarnings(wilcox.test(diff, mu = 0, exact = FALSE)$p.value),
+      .groups = "drop"
+    ) %>%
+    mutate(p_adj = p.adjust(p_value, method = "BH"))
+}
+
+# each pig's value in each period (points joined by grey lines), with boxplots,
+# and the adjusted p-values of the paired tests in the top-left of each panel
+plot_paired_periods <- function(values, tests, facet_var, ncol = NULL) {
+
+  labels <- tests %>%
+    group_by({{ facet_var }}) %>%
+    summarise(label = paste0(contrast, ": p adj = ", signif(p_adj, 2), collapse = "\n"),
+              .groups = "drop")
+
+  values %>%
+    ggplot(aes(x = period, y = value)) +
+    geom_boxplot(aes(fill = period), alpha = 0.2, outlier.shape = NA, width = 0.5) +
+    geom_line(aes(group = name), colour = "grey60", linewidth = 0.3) +
+    geom_point(aes(colour = period), size = 1.5, alpha = 0.8) +
+    geom_text(data = labels, aes(x = -Inf, y = Inf, label = label),
+              hjust = -0.03, vjust = 1.2, size = 2.3, lineheight = 0.9) +
+    scale_y_continuous(expand = expansion(mult = c(0.05, 0.45))) +
+    scale_colour_manual("", values = period_cols) +
+    scale_fill_manual("", values = period_cols) +
+    facet_wrap(vars({{ facet_var }}), scales = "free_y", ncol = ncol) +
+    labs(x = NULL, y = NULL) +
+    theme_bw() +
+    theme(legend.position = "none")
+}
+
+```
+
+# Movement responses to the cyclone
+
+## Step lengths
+
+We call the distance between successive GPS fixes (every 30 minutes) the step length. The bottom panel shows the mean (line) and interquartile range (ribbon) of the step lengths of all pigs in each period, in 1-hour bins, relative to the start of each period. The top panel shows the distance of the cyclone centre to the pigs during the cyclone period.
+
+```{r}
+#| fig-width: 9
+#| fig-height: 6
+
+bin_width <- 1 # hours
+
+sl_bins <- bin_quantiles(period_sequences, sl_, bin_width)
+
+p_sl <- plot_period_bins(sl_bins, "Step length (m)")
+
+(p_cyclone_dist / p_sl) +
+  plot_layout(heights = c(1, 2.5))
+
+ggsave(paste0(outputs_dir, "step_length_periods.png"),
+       width = 220, height = 150, units = "mm", scale = 1, dpi = 600)
+
+```
+
+### Step lengths through time for each pig
+
+The mean step length of each pig in each period, in `bin_width`-hour bins.
+
+```{r}
+#| fig-width: 10
+#| fig-height: 10
+
+sl_bins_pig <- period_sequences %>%
+  st_drop_geometry() %>%
+  mutate(bin = floor(hrs_since_start / bin_width) * bin_width + bin_width / 2) %>%
+  group_by(name, period, bin) %>%
+  summarise(mean_sl = mean(sl_, na.rm = TRUE), .groups = "drop")
+
+sl_bins_pig %>%
+  ggplot(aes(x = bin, y = mean_sl, colour = period)) +
+  time_of_day_layers +
+  geom_path(alpha = 0.8) +
+  scale_x_hrs() +
+  scale_colour_manual("", values = period_cols) +
+  coord_cartesian(xlim = hrs_limits) +
+  facet_wrap(~ name) +
+  labs(y = "Step length (m)") +
+  theme_bw() +
+  theme(legend.position = "bottom",
+        axis.text.x.bottom = element_text(angle = 45, hjust = 1))
+
+ggsave(paste0(outputs_dir, "step_length_periods_by_pig.png"),
+       width = 250, height = 250, units = "mm", scale = 1, dpi = 600)
+
+```
+
+## Displacement from the start of the period
+
+The distance of each pig from its first location in each period. A steeper increase during the cyclone period than during the control periods would suggest the pigs moved away from where they were, and a flatter curve would suggest they stayed put (sheltered).
+
+```{r}
+#| fig-width: 9
+#| fig-height: 6
+
+disp_bins <- bin_quantiles(period_sequences, dist_to_start_m, bin_width)
+
+p_disp <- plot_period_bins(disp_bins, "Distance from the first location (m)")
+
+(p_cyclone_dist / p_disp) +
+  plot_layout(heights = c(1, 2.5))
+
+ggsave(paste0(outputs_dir, "displacement_periods.png"),
+       width = 220, height = 150, units = "mm", scale = 1, dpi = 600)
+
+```
+
+### Displacement through time for each pig
+
+```{r}
+#| fig-width: 10
+#| fig-height: 10
+
+period_sequences %>%
+  st_drop_geometry() %>%
+  ggplot(aes(x = hrs_since_start, y = dist_to_start_m, colour = period)) +
+  time_of_day_layers +
+  geom_path(alpha = 0.8) +
+  scale_x_hrs() +
+  scale_colour_manual("", values = period_cols) +
+  facet_wrap(~ name) +
+  labs(y = "Distance from the first location (m)") +
+  theme_bw() +
+  theme(legend.position = "bottom",
+        axis.text.x.bottom = element_text(angle = 45, hjust = 1))
+
+```
+
+## Paired comparisons of movement between periods
+
+For each pig, we summarise its movement over each whole period, and compare the periods within each pig (so differences between pigs cancel out), using Wilcoxon signed-rank tests of the paired differences, with Benjamini–Hochberg adjusted p-values across all of the tests in the table. The metrics are:
+
+- **Mean log(step length + 1)**: differences are on the log scale, so `exp(median_diff)` is the ratio of the (geometric mean) step lengths
+- **Path length**: the sum of the step lengths over the period (missing fixes shorten it, hence the coverage filter above)
+- **Net displacement**: the distance between the first and last locations in the period
+- **Max displacement**: the furthest distance from the first location in the period
+
+There are only a small number of pigs, so the tests have little power, and the plots of each pig's values are as informative as the p-values.
+
+```{r}
+#| fig-width: 9
+#| fig-height: 7
+
+movement_values <- period_sequences %>%
+  st_drop_geometry() %>%
+  group_by(name, period) %>%
+  summarise(
+    `Mean log(step length + 1)` = mean(log1p(sl_), na.rm = TRUE),
+    `Path length (km)`          = sum(sl_, na.rm = TRUE) / 1000,
+    # `Net displacement (m)`      = last(dist_to_start_m),
+    # `Max displacement (m)`      = max(dist_to_start_m),
+    .groups = "drop"
+  ) %>%
+  pivot_longer(-c(name, period), names_to = "metric", values_to = "value") %>%
+  mutate(metric = fct_inorder(metric))
+
+movement_tests <- movement_values %>%
+  paired_contrasts() %>%
+  paired_wilcox(metric, contrast) %>%
+  mutate(median_ratio = if_else(metric == "Mean log(step length + 1)",
+                                exp(median_diff), NA_real_))
+
+movement_tests
+
+plot_paired_periods(movement_values, movement_tests, metric, ncol = 2)
+
+ggsave(paste0(outputs_dir, "paired_movement_periods.png"),
+       width = 150, height = 100, units = "mm", scale = 1, dpi = 600)
+
+write_csv(movement_tests, paste0(outputs_dir, "paired_tests_movement.csv"))
+
+```
+
+# Vegetation responses
+
+Here we are looking at whether the pigs changed the habitat that they were in during the cyclone, e.g. moving into more closed habitats for shelter.
+
+## Define colours for the vegetation classes
+
+```{r}
+
+veg_colours <- c(
+  "Dry Rainforest"          = "#1B5E3A",  # dark green
+  "Eucalypt Open Forest"    = "#B5772B",  # deep ochre
+  "Eucalypt Woodland"       = "#E0B65C",  # light ochre
+  "Floodplain Sedgeland"    = "#D6E2A3",  # pale yellow-green
+  "Melaleuca Woodland"      = "#A9CCE3",  # light blue
+  "Melaleuca Open Forest"   = "#5B97BF",  # mid blue
+  "Melaleuca Closed Forest" = "#2B5F8A",  # dark blue
+  "Mangrove"                = "#2A9D8F",  # teal
+  "Mudflat"                 = "#8A7968",  # grey-brown
+  "Water"                   = "#264653"   # dark blue-gray"
+)
+
+```
+
+## Proportions of vegetation classes through each period
+
+```{r}
+#| fig-width: 8
+#| fig-height: 10
+
+veg_bin_width <- 2 # hours
+
+veg_props_periods <- period_sequences %>%
+  st_drop_geometry() %>%
+  filter(!is.na(Veg_class)) %>%
+  mutate(bin = floor(hrs_since_start / veg_bin_width) * veg_bin_width + veg_bin_width / 2) %>%
+  count(period, bin, Veg_class) %>%
+  # fill classes that weren't used in a bin with zeros so the areas stack properly
+  complete(period, bin, Veg_class, fill = list(n = 0)) %>%
+  group_by(period, bin) %>%
+  mutate(prop = n / sum(n)) %>%
+  ungroup() %>%
+  filter(!is.nan(prop)) %>%
+  mutate(Veg_class = factor(Veg_class, levels = names(veg_colours)))
+
+p_veg <- veg_props_periods %>%
+  ggplot(aes(x = bin, y = prop, fill = Veg_class)) +
+  geom_area(colour = "white", linewidth = 0.2) +
+  # the areas cover the whole panel, so just show the midnights
+  geom_vline(xintercept = midnight_hrs, linetype = "dashed", colour = "black", linewidth = 0.3) +
+  scale_y_continuous(labels = scales::percent, expand = c(0, 0)) +
+  scale_x_hrs(day_axis = FALSE) +
+  scale_fill_manual(values = veg_colours, drop = TRUE) +
+  coord_cartesian(xlim = hrs_limits, ylim = c(0, 1), expand = FALSE) +
+  facet_wrap(~ period, ncol = 1) +
+  labs(y = "Proportion of fixes", fill = "") +
+  theme_bw() +
+  theme(legend.position = "bottom") +
+  guides(fill = guide_legend(nrow = 3))
+
+(p_cyclone_dist / p_veg) +
+  plot_layout(heights = c(1, 5))
+
+ggsave(file.path(outputs_veg_dir, "veg_props_periods.png"),
+       width = 170, height = 230, units = "mm", scale = 1, dpi = 600)
+
+```
+
+## Proportion of fixes in each vegetation class through each period
+
+The proportion of fixes in each vegetation class, with 95% Wilson confidence intervals (ribbons), in `veg_bin_width`-hour bins.
+
+```{r}
+#| results: asis
+#| fig-width: 8
+#| fig-height: 4
+
+z <- qnorm(0.975) # 95% interval
+
+veg_cols <- grep("^veg_", names(period_sequences), value = TRUE)
+
+veg_seqs <- period_sequences %>%
+  st_drop_geometry() %>%
+  mutate(bin = floor(hrs_since_start / veg_bin_width) * veg_bin_width + veg_bin_width / 2)
+
+cat("::: {.panel-tabset}\n\n")
+
+for (veg_col in veg_cols) {
+
+  veg_label <- gsub("_", " ", sub("^veg_", "", veg_col)) %>%
+    stringr::str_to_sentence()
+
+  bin_summary <- veg_seqs %>%
+    group_by(period, bin) %>%
+    summarise(
+      n = sum(!is.na(.data[[veg_col]])),
+      k = sum(.data[[veg_col]], na.rm = TRUE),
+      .groups = "drop"
+    ) %>%
+    filter(n > 0) %>%
+    mutate(
+      p      = k / n,
+      centre = (p + z^2 / (2 * n)) / (1 + z^2 / n),
+      half   = z * sqrt(p * (1 - p) / n + z^2 / (4 * n^2)) / (1 + z^2 / n),
+      lower  = pmax(0, centre - half),
+      upper  = pmin(1, centre + half)
+    )
+
+  p <- bin_summary %>%
+    ggplot(aes(x = bin, colour = period, fill = period, group = period)) +
+    time_of_day_layers +
+    geom_ribbon(aes(ymin = lower, ymax = upper), alpha = 0.2, linewidth = 0.15) +
+    geom_line(aes(y = p)) +
+    geom_point(aes(y = p), size = 1) +
+    scale_y_continuous("Proportion of fixes") +
+    scale_x_hrs() +
+    scale_colour_manual(name = "", values = period_cols) +
+    scale_fill_manual(name = "", values = period_cols) +
+    coord_cartesian(xlim = hrs_limits, ylim = c(0, 1)) +
+    labs(subtitle = veg_label) +
+    theme_bw() +
+    theme(legend.position = "bottom")
+
+  ggsave(file.path(outputs_veg_dir, paste0(veg_col, "_periods.png")),
+         plot = p, width = 170, height = 80, units = "mm", scale = 1, dpi = 600)
+
+  # one tab per habitat: heading first, then the plot
+  cat("\n\n### ", veg_label, "\n\n")
+  print(p)
+}
+
+cat("\n\n:::\n")
+
+```
+
+## Paired comparisons of vegetation use between periods
+
+The proportion of each pig's fixes in each vegetation class over each whole period, compared between periods within each pig as for the movement metrics. Positive differences mean the pig used that class more in the first period of the contrast. Classes that a pig never used in either period contribute a difference of 0, so classes that are rarely used will have most of their differences at exactly 0.
+
+```{r}
+#| fig-width: 10
+#| fig-height: 10
+
+veg_values <- period_sequences %>%
+  st_drop_geometry() %>%
+  filter(!is.na(Veg_class)) %>%
+  count(name, period, Veg_class) %>%
+  # fill classes that weren't used in a period with zeros, so the proportions are comparable
+  complete(name, period, Veg_class, fill = list(n = 0)) %>%
+  group_by(name, period) %>%
+  mutate(value = n / sum(n)) %>%
+  ungroup() %>%
+  filter(!is.nan(value)) %>%
+  select(name, period, Veg_class, value) %>%
+  mutate(Veg_class = factor(Veg_class, levels = names(veg_colours)) %>% droplevels())
+
+veg_tests <- veg_values %>%
+  paired_contrasts() %>%
+  paired_wilcox(Veg_class, contrast)
+
+veg_tests %>% arrange(p_value)
+
+plot_paired_periods(veg_values, veg_tests, Veg_class, ncol = 3) +
+  labs(y = "Proportion of fixes")
+
+ggsave(file.path(outputs_veg_dir, "paired_veg_classes_periods.png"),
+       width = 250, height = 250, units = "mm", scale = 1, dpi = 600)
+
+write_csv(veg_tests, paste0(outputs_dir, "paired_tests_veg_classes.csv"))
+
+```
+
+# Space use: minimum convex polygons
+
+For each pig and period, we calculate minimum convex polygons (MCPs) of the GPS locations. The x% MCP is the convex hull of the x% of locations that are closest to the mean location (as in `adehabitatHR::mcp`), so the 95% MCP is the overall area used (excluding occasional excursions) and the 50% MCP is the core area.
+
+```{r}
+
+mcp_levels <- c(0.5, 0.95)
+
+period_mcps <- lapply(mcp_levels, function(level) {
+  period_sequences %>%
+    select(name, period, x1_, y1_) %>%
+    group_by(name, period) %>%
+    mutate(dist_to_centre = sqrt((x1_ - mean(x1_))^2 + (y1_ - mean(y1_))^2)) %>%
+    filter(dist_to_centre <= quantile(dist_to_centre, level)) %>%
+    summarise(.groups = "drop") %>% # unions the points of each pig and period
+    st_convex_hull() %>%
+    mutate(level = level)
+}) %>%
+  do.call(rbind, .) %>%
+  mutate(
+    mcp = factor(paste0(level * 100, "% MCP area (ha)")),
+    area_ha = as.numeric(st_area(geometry)) / 1e4
+  )
+
+```
+
+## Map of the MCPs
+
+The 95% MCPs of each pig in each period, with the GPS locations as points joined in time order.
+
+```{r}
+#| fig-width: 10
+#| fig-height: 12
+
+mcp95 <- period_mcps %>% filter(level == 0.95)
+
+# each pig's track in each period, as a line through its GPS fixes in time order
+period_tracks <- period_sequences %>%
+  arrange(name, period, t1_) %>%
+  group_by(name, period) %>%
+  summarise(do_union = FALSE, .groups = "drop") %>%
+  st_cast("LINESTRING")
+
+mcp_maps <- lapply(sort(unique(mcp95$name)), function(pig) {
+  ggplot() +
+    geom_sf(data = period_tracks %>% filter(name == pig),
+            aes(colour = period), linewidth = 0.2, alpha = 0.5) +
+    geom_sf(data = period_sequences %>% filter(name == pig),
+            aes(colour = period), size = 0.2, alpha = 0.6) +
+    geom_sf(data = mcp95 %>% filter(name == pig),
+            aes(colour = period), fill = NA, linewidth = 0.6) +
+    scale_colour_manual("", values = period_cols) +
+    labs(title = pig) +
+    theme_bw() +
+    theme(plot.title = element_text(size = 9, hjust = 0.5))
+})
+
+wrap_plots(mcp_maps, ncol = 4) +
+  plot_layout(guides = "collect") &
+  theme(legend.position = "bottom",
+        axis.text.x = element_text(angle = 30, hjust = 1))
+
+ggsave(paste0(outputs_dir, "mcp95_maps_periods.png"),
+       width = 250, height = 300, units = "mm", scale = 1, dpi = 600)
+
+```
+
+### Interactive map of the MCPs
+
+Each pig's MCPs and tracks (coloured by period) can be turned on and off in the layers control, and clicking an MCP shows the pig, the period and its area.
+
+```{r}
+#| label: mcp-map
+#| message: false
+#| warning: false
+
+mcp_map <- leaflet() %>%
+  addProviderTiles(providers$Esri.WorldImagery, group = "Satellite") %>%
+  addProviderTiles(providers$OpenStreetMap, group = "Map")
+
+mcp_pigs <- sort(unique(mcp95$name))
+
+# one layer group per pig, with its MCP and track for each period
+for (pig in mcp_pigs) {
+  mcp_map <- mcp_map %>%
+    addPolygons(data = mcp95 %>% filter(name == pig) %>% st_transform(crs = 4326),
+                color = ~unname(period_cols[as.character(period)]),
+                weight = 2, fillOpacity = 0.25,
+                popup = ~paste0("<b>", name, "</b><br>", period, "<br>",
+                                "95% MCP: ", round(area_ha), " ha"),
+                group = pig) %>%
+    addPolylines(data = period_tracks %>% filter(name == pig) %>% st_transform(crs = 4326),
+                 color = ~unname(period_cols[as.character(period)]),
+                 weight = 1.5, opacity = 0.9,
+                 popup = ~paste0("<b>", name, "</b><br>", period, " track"),
+                 group = pig)
+}
+
+mcp_map <- mcp_map %>%
+  addLegend(colors = unname(period_cols), labels = names(period_cols),
+            title = "95% MCP", position = "bottomright") %>%
+  addLayersControl(baseGroups = c("Satellite", "Map"),
+                   overlayGroups = mcp_pigs,
+                   options = layersControlOptions(collapsed = FALSE))
+
+if (interactive()) {
+  map_file <- file.path(outputs_dir, "mcp_map.html")
+  htmlwidgets::saveWidget(mcp_map, map_file, selfcontained = TRUE)
+  utils::browseURL(map_file)
+} else {
+  mcp_map
+}
+
+```
+
+## Paired comparisons of MCP area between periods
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4
+
+mcp_values <- period_mcps %>%
+  st_drop_geometry() %>%
+  select(name, period, mcp, value = area_ha)
+
+mcp_tests <- mcp_values %>%
+  paired_contrasts() %>%
+  paired_wilcox(mcp, contrast)
+
+mcp_tests
+
+plot_paired_periods(mcp_values, mcp_tests, mcp)
+
+ggsave(paste0(outputs_dir, "paired_mcp_area_periods.png"),
+       width = 200, height = 100, units = "mm", scale = 1, dpi = 600)
+
+write_csv(mcp_tests, paste0(outputs_dir, "paired_tests_mcp_area.csv"))
+
+```
+
+## Shift in space use relative to the pre-cyclone period
+
+As well as the size of the areas used, the pigs may have moved to a different area during the cyclone. For the cyclone and post-cyclone periods, we calculate:
+
+- **Overlap with the pre-cyclone 95% MCP**: the proportion of the period's 95% MCP that is within the pre-cyclone 95% MCP
+- **Distance between mean locations**: the distance between the pig's mean location in the period and its mean location in the pre-cyclone period
+
+If the cyclone caused the pigs to shift where they were, we would expect less overlap and a larger distance for the cyclone period than for the post-cyclone period. These are compared with Wilcoxon signed-rank tests of the paired (cyclone − post-cyclone) differences.
+
+Note that the post-cyclone period is twice as far in time from the pre-cyclone period as the cyclone period is, so the pigs' space use would be expected to drift further from the pre-cyclone period by the post-cyclone period, regardless of the cyclone. A shift during the cyclone would therefore show up as a cyclone period that is at least as different from the pre-cyclone period as the post-cyclone period, and a cyclone period that is more similar to the pre-cyclone period suggests the pigs stayed where they were.
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4
+
+# mean location of each pig in each period
+mean_locations <- period_sequences %>%
+  st_drop_geometry() %>%
+  group_by(name, period) %>%
+  summarise(x = mean(x1_), y = mean(y1_), .groups = "drop")
+
+shift_values <- mcp95 %>%
+  group_by(name) %>%
+  group_split() %>%
+  lapply(function(m) {
+    base <- st_geometry(m)[m$period == "Pre-cyclone"]
+    base_xy <- mean_locations %>% filter(name == m$name[1], period == "Pre-cyclone")
+    m_xy <- mean_locations %>% filter(name == m$name[1]) %>%
+      slice(match(m$period, period))
+    tibble(
+      name = m$name,
+      period = m$period,
+      overlap = sapply(seq_len(nrow(m)), function(i) {
+        inter <- st_intersection(st_geometry(m)[i], base)
+        if (length(inter) == 0) 0 else as.numeric(st_area(inter)) / m$area_ha[i] / 1e4
+      }),
+      dist_mean = sqrt((m_xy$x - base_xy$x)^2 + (m_xy$y - base_xy$y)^2)
+    )
+  }) %>%
+  bind_rows() %>%
+  filter(period != "Pre-cyclone") %>%
+  pivot_longer(c(overlap, dist_mean), names_to = "metric", values_to = "value") %>%
+  mutate(metric = recode_factor(metric,
+                                overlap = "Overlap with the pre-cyclone 95% MCP",
+                                dist_mean = "Distance between mean locations (m)"),
+         period = droplevels(period))
+
+shift_tests <- shift_values %>%
+  pivot_wider(names_from = period, values_from = value) %>%
+  mutate(diff = Cyclone - `Post-cyclone`,
+         contrast = "Cyclone - Post-cyclone") %>%
+  paired_wilcox(metric, contrast)
+
+shift_tests
+
+plot_paired_periods(shift_values, shift_tests, metric)
+
+ggsave(paste0(outputs_dir, "paired_space_use_shift.png"),
+       width = 200, height = 100, units = "mm", scale = 1, dpi = 600)
+
+write_csv(shift_tests, paste0(outputs_dir, "paired_tests_space_use_shift.csv"))
+
+```
+
+# References
+
+::: {#refs}
+:::
+
+# Session Information
+
+```{r}
+
+utils::sessionInfo()
+
+```
