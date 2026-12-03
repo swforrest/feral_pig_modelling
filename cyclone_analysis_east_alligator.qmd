@@ -650,55 +650,12 @@ ggsave(paste0(outputs_dir, "step_length_periods_by_pig.png"),
 
 ```
 
-## Displacement from the start of the period
-
-The distance of each pig from its first location in each period. A steeper increase during the cyclone period than during the control periods would suggest the pigs moved away from where they were, and a flatter curve would suggest they stayed put (sheltered).
-
-```{r}
-#| fig-width: 9
-#| fig-height: 6
-
-disp_bins <- bin_quantiles(period_sequences, dist_to_start_m, bin_width)
-
-p_disp <- plot_period_bins(disp_bins, "Distance from the first location (m)")
-
-(p_cyclone_dist / p_disp) +
-  plot_layout(heights = c(1, 2.5))
-
-ggsave(paste0(outputs_dir, "displacement_periods.png"),
-       width = 220, height = 150, units = "mm", scale = 1, dpi = 600)
-
-```
-
-### Displacement through time for each pig
-
-```{r}
-#| fig-width: 10
-#| fig-height: 10
-
-period_sequences %>%
-  st_drop_geometry() %>%
-  ggplot(aes(x = hrs_since_start, y = dist_to_start_m, colour = period)) +
-  time_of_day_layers +
-  geom_path(alpha = 0.8) +
-  scale_x_hrs() +
-  scale_colour_manual("", values = period_cols) +
-  facet_wrap(~ name) +
-  labs(y = "Distance from the first location (m)") +
-  theme_bw() +
-  theme(legend.position = "bottom",
-        axis.text.x.bottom = element_text(angle = 45, hjust = 1))
-
-```
-
 ## Paired comparisons of movement between periods
 
 For each pig, we summarise its movement over each whole period, and compare the periods within each pig (so differences between pigs cancel out), using Wilcoxon signed-rank tests of the paired differences, with Benjamini–Hochberg adjusted p-values across all of the tests in the table. The metrics are:
 
 - **Mean log(step length + 1)**: differences are on the log scale, so `exp(median_diff)` is the ratio of the (geometric mean) step lengths
 - **Path length**: the sum of the step lengths over the period (missing fixes shorten it, hence the coverage filter above)
-- **Net displacement**: the distance between the first and last locations in the period
-- **Max displacement**: the furthest distance from the first location in the period
 
 There are only a small number of pigs, so the tests have little power, and the plots of each pig's values are as informative as the p-values.
 
@@ -712,8 +669,6 @@ movement_values <- period_sequences %>%
   summarise(
     `Mean log(step length + 1)` = mean(log1p(sl_), na.rm = TRUE),
     `Path length (km)`          = sum(sl_, na.rm = TRUE) / 1000,
-    # `Net displacement (m)`      = last(dist_to_start_m),
-    # `Max displacement (m)`      = max(dist_to_start_m),
     .groups = "drop"
   ) %>%
   pivot_longer(-c(name, period), names_to = "metric", values_to = "value") %>%
