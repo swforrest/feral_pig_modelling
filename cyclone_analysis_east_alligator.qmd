@@ -40,7 +40,8 @@ packages <- c("amt", "lubridate",
               "terra", "sf",
               "beepr", "tictoc",
               "leaflet", "tidyterra",
-              "jsonlite", "patchwork")
+              "jsonlite", "patchwork",
+              "ggspatial", "ggrepel", "rnaturalearth", "maptiles")
 walk(packages, require, character.only = T)
 
 ```
@@ -67,6 +68,14 @@ pig_all_steps <- read_csv("data/pigs_east_alligator_steps_covs_20261015.csv")
 
 # Convert timezone after import (resets to GMT)
 pig_all_steps <- pig_all_steps %>% 
+  mutate(
+    full_name = name,
+    # number the pigs, and order the levels numerically (Pig1, Pig2, ... Pig10)
+    # rather than alphabetically (Pig1, Pig10, Pig11, ... Pig2), so plots and
+    # tables keep that order
+    pig_number = as.numeric(as.factor(full_name)),
+    name = fct_reorder(paste0("Pig", pig_number), pig_number),
+    .after = name) %>% 
   mutate(
     t1_  = with_tz(t1_, tzone = "Australia/Darwin"),
     t2_ = with_tz(t2_, tzone = "Australia/Darwin")
@@ -280,11 +289,11 @@ periods %>%
 
 ## Plot the periods
 
-The shaded areas are the three periods. The top panel is the distance of the cyclone centre to the pigs (with the threshold that defines the cyclone period as the dashed line), the middle panel is the wind speed recorded at the Jabiru and Oenpelli weather stations, and the bottom panel is the median (line) and interquartile range (ribbon) of the pigs' step lengths, in 3-hour bins.
+The shaded areas are the three periods. The top panel is the distance of the cyclone centre to the pigs (with the threshold that defines the cyclone period as the dashed line), the middle panels are the wind speed (10-minute mean) and the maximum wind gust (highest 3-second mean in the last 10 minutes) recorded at the Jabiru and Oenpelli weather stations, and the bottom panel is the median (line) and interquartile range (ribbon) of the pigs' step lengths, in 3-hour bins.
 
 ```{r}
 #| fig-width: 9
-#| fig-height: 8
+#| fig-height: 10
 
 timeline_window <- c(min(periods$start) - days(2), max(periods$end) + days(2))
 
@@ -307,27 +316,39 @@ p_dist <- cyclone_track_sf %>%
   timeline_x +
   labs(y = "Cyclone distance\nto the pigs (km)", x = NULL)
 
-# wind speed at the weather stations (one value per weather time)
+# wind speed and gusts at the weather stations (one value per weather time).
+# The wind speed is the 10-minute mean, and the gust is the highest 3-second
+# mean wind speed in the last 10 minutes
 station_wind <- pig_all_steps %>%
   filter(between(t1_, timeline_window[1], timeline_window[2])) %>%
-  distinct(weather_datetime, jabru_wind_speed_kmh, onpli_wind_speed_kmh) %>%
+  distinct(weather_datetime,
+           jabru_wind_speed_kmh, jabru_max_gust_10min_kmh,
+           onpli_wind_speed_kmh, onpli_max_gust_10min_kmh) %>%
   mutate(weather_datetime = with_tz(weather_datetime, tzone = "Australia/Darwin")) %>%
-  pivot_longer(-weather_datetime, names_to = "station", values_to = "wind_kmh") %>%
-  mutate(station = recode(station,
-                          jabru_wind_speed_kmh = "Jabiru",
-                          onpli_wind_speed_kmh = "Oenpelli"))
+  pivot_longer(-weather_datetime,
+               names_to = c("station", "measure"), names_pattern = "(jabru|onpli)_(.*)",
+               values_to = "wind_kmh") %>%
+  mutate(station = recode(station, jabru = "Jabiru", onpli = "Oenpelli"),
+         # gusts first so the mean wind speed is drawn on top
+         measure = factor(recode(measure,
+                                 max_gust_10min_kmh = "Max gust",
+                                 wind_speed_kmh = "Mean wind speed"),
+                          levels = c("Max gust", "Mean wind speed")))
 
 p_wind <- station_wind %>%
-  ggplot(aes(x = weather_datetime, y = wind_kmh, linetype = station)) +
+  ggplot(aes(x = weather_datetime, y = wind_kmh, colour = measure)) +
   period_rects +
   geom_line(linewidth = 0.3) +
+  scale_colour_manual("Weather station", values = c("Max gust" = "grey60",
+                                                    "Mean wind speed" = "black")) +
+  facet_wrap(~ station, ncol = 1) +
   timeline_x +
-  labs(y = "Wind speed\n(km/h)", x = NULL, linetype = "Station")
+  labs(y = "Wind speed (km/h)", x = NULL)
 
 # step lengths of all pigs, in 3-hour bins
 sl_timeline <- pig_all_steps %>%
   filter(between(t1_, timeline_window[1], timeline_window[2])) %>%
-  mutate(bin = floor_date(t1_, "3 hours") + minutes(90)) %>%
+  mutate(bin = floor_date(t1_, "1 hours") + minutes(30)) %>%
   group_by(bin) %>%
   summarise(
     q25 = quantile(sl_, probs = 0.25, na.rm = TRUE),
@@ -345,14 +366,271 @@ p_sl_timeline <- sl_timeline %>%
   labs(x = "Date", y = "Step length (m)")
 
 (p_dist / p_wind / p_sl_timeline) +
-  plot_layout(guides = "collect") &
+  plot_layout(guides = "collect", heights = c(1, 2, 1)) &
   scale_fill_manual("Period", values = period_cols) &
   theme_bw() &
   theme(legend.position = "right",
         axis.text.x = element_text(angle = 30, hjust = 1))
 
 ggsave(paste0(outputs_dir, "cyclone_periods_timeline.png"),
-       width = 250, height = 200, units = "mm", scale = 0.9, dpi = 600)
+       width = 250, height = 250, units = "mm", scale = 0.9, dpi = 600)
+
+```
+
+## Map of the cyclone track
+
+A static version of the cyclone map, for publication, on darkened satellite imagery (set `use_satellite <- FALSE` for a plain land and sea background). In (A), the cyclone centre is coloured by maximum wind speed, the shaded circles are the radius of 34 knot (gale force) winds at each time, and the dashed circle is `cyclone_dist_threshold_km` from the mean pig location (the cyclone period is when the cyclone centre is within this circle), and the square is Darwin. The white box labelled B is the extent of the inset (B), in the top left, which shows the pig GPS fixes (small points), their extent (red box), their mean location (cross) and the Jabiru and Oenpelli weather stations (triangles), so the map can be related to the wind speeds above.
+
+```{r}
+#| label: cyclone-map-static
+#| fig-width: 11
+#| fig-height: 7
+#| message: false
+#| warning: false
+
+# GDA94 / GA Lambert, so the wind radii are in metres
+map_crs <- 3112
+
+# weather station locations, from the BOM station details file
+# (data/BOM_weather_20261028/HM01X_StnDet_*.txt)
+weather_stations <- tibble(
+  station = c("Jabiru", "Oenpelli"),
+  lat = c(-12.6592, -12.3272),
+  lon = c(132.8940, 133.0069)
+) %>%
+  st_as_sf(coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = map_crs)
+
+# Darwin, for reference on the main map
+darwin <- tibble(place = "Darwin", lat = -12.4634, lon = 130.8456) %>%
+  st_as_sf(coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(crs = map_crs)
+
+track_map <- cyclone_track_sf %>% st_transform(crs = map_crs)
+track_line_map <- cyclone_track_line %>% st_transform(crs = map_crs)
+
+# radius of 34 kt winds around the cyclone centre (only where it has been estimated)
+r34_circles <- track_map %>% filter(r34_m > 0)
+r34_circles <- st_buffer(r34_circles, dist = r34_circles$r34_m)
+
+# the distance threshold that defines the cyclone period, around the mean pig location
+threshold_circle <- st_buffer(pig_ref_point, dist = cyclone_dist_threshold_km * 1000)
+
+# times to label on the track: one per day, at 09:30 ACST. Replace with any
+# subset of cyclone_track$t_ to label other times
+track_label_times <- cyclone_track$t_[hour(cyclone_track$t_) == 9]
+
+track_labels <- track_map %>%
+  filter(t_ %in% track_label_times) %>%
+  mutate(label = format(t_, "%d %b"))
+
+# extents of the main map (all wind radii and the threshold circle) and of the
+# inset (the pig GPS extent and the weather stations, with a 10 km buffer)
+main_bbox <- c(st_geometry(r34_circles), st_geometry(threshold_circle)) %>%
+  st_union() %>%
+  st_bbox()
+
+inset_bbox <- c(st_geometry(pig_aoi), st_geometry(weather_stations)) %>%
+  st_union() %>%
+  st_buffer(dist = 10000) %>%
+  st_bbox()
+
+# land from Natural Earth (1:10 million, from the rnaturalearthhires package),
+# cropped in WGS84 before reprojecting
+land <- ne_countries(scale = "large", returnclass = "sf") %>%
+  st_make_valid() %>%
+  st_crop(main_bbox %>% st_as_sfc() %>% st_transform(crs = 4326) %>%
+            st_buffer(dist = 200000) %>% st_bbox()) %>%
+  st_transform(crs = map_crs)
+
+# background: satellite imagery (TRUE) or Natural Earth land and sea (FALSE)
+use_satellite <- TRUE
+# opacity of the satellite imagery. It is drawn over black, so lower values
+# darken it, and the map elements are drawn in white and bright colours
+sat_alpha <- 1
+
+if (use_satellite) {
+  # Esri World Imagery tiles (as in the leaflet map), downloaded by maptiles,
+  # cached and reprojected to map_crs. The zoom sets the resolution
+  sat_main  <- get_tiles(st_as_sfc(main_bbox),  provider = "Esri.WorldImagery",
+                         zoom = 8, crop = TRUE)
+  sat_inset <- get_tiles(st_as_sfc(inset_bbox), provider = "Esri.WorldImagery",
+                         zoom = 12, crop = TRUE)
+  
+  base_main  <- list(geom_spatraster_rgb(data = sat_main,  alpha = sat_alpha, maxcell = 5e6))
+  base_inset <- list(geom_spatraster_rgb(data = sat_inset, alpha = sat_alpha, maxcell = 5e6))
+  sea_fill <- "black"
+  grid_colour <- NA
+  # colour of the lines, outlines and annotations drawn over the background
+  fg_colour <- "white"
+  # halo behind the text labels
+  halo_colour <- "black"
+  aoi_colour <- "#FF4040"
+  pig_fix_colour <- "#FFE14D"
+  # opacity of the outlines of the 34 kt wind circles
+  r34_line_alpha <- 0.5
+  # the imagery needs to be credited in the figure or caption
+  map_caption <- get_credit("Esri.WorldImagery")
+} else {
+  base_main <- base_inset <-
+    list(geom_sf(data = land, fill = "grey92", colour = "grey55", linewidth = 0.2))
+  sea_fill <- "#dfeaf2"
+  grid_colour <- "white"
+  fg_colour <- "black"
+  halo_colour <- "white"
+  aoi_colour <- "red"
+  pig_fix_colour <- "grey50"
+  r34_line_alpha <- 0.35
+  map_caption <- NULL
+}
+
+map_theme <- theme_bw() +
+  theme(panel.background = element_rect(fill = sea_fill),
+        panel.grid = element_line(colour = grid_colour, linewidth = 0.3),
+        axis.title = element_blank())
+
+# same palette as the leaflet map. Over the dark imagery the full palette is
+# used, so the weakest winds are pale yellow and the strongest dark purple
+wind_scale <- scale_colour_viridis_c("Max wind (kt)\nCyclone centre", option = "inferno",
+                                     direction = -1,
+                                     begin = ifelse(use_satellite, 0.25, 0),
+                                     end = ifelse(use_satellite, 1, 0.9),
+                                     aesthetics = c("colour", "fill"))
+
+map_scale_bar <- function(width_hint, location = "bl") {
+  annotation_scale(location = location, width_hint = width_hint, style = "ticks",
+                   text_col = fg_colour, line_col = fg_colour)
+}
+
+p_cyclone_main <- ggplot() +
+  base_main +
+  # outlines in the same wind colour as the fill, made partly transparent
+  geom_sf(data = r34_circles,
+          aes(fill = wind,
+              colour = stage(wind, after_scale = alpha(colour, r34_line_alpha))),
+          alpha = 0.04, linewidth = 0.25) +
+  geom_sf(data = threshold_circle, fill = NA, colour = fg_colour,
+          linetype = "dashed", linewidth = 0.5) +
+  geom_sf(data = track_line_map, colour = fg_colour, linewidth = 0.6) +
+  geom_sf(data = track_map, aes(fill = wind), colour = fg_colour,
+          shape = 21, size = 2, stroke = 0.3) +
+  # ring around the labelled points
+  geom_sf(data = track_labels, colour = fg_colour, shape = 21, size = 3.2,
+          stroke = 0.6, fill = NA) +
+  geom_text_repel(data = track_labels,
+                  aes(geometry = geometry, label = label), stat = "sf_coordinates",
+                  size = 3, colour = fg_colour, segment.colour = fg_colour,
+                  bg.colour = halo_colour, bg.r = 0.15,
+                  min.segment.length = 0, box.padding = 0.6, seed = 1) +
+  geom_sf(data = st_as_sfc(inset_bbox), fill = NA, colour = fg_colour, linewidth = 0.5) +
+  # label the inset extent with its panel letter, just above its top-left corner
+  annotate("text", x = inset_bbox[["xmin"]], y = inset_bbox[["ymax"]], label = "B",
+           hjust = 0, vjust = -0.4, colour = fg_colour, fontface = "bold", size = 4) +
+  geom_sf(data = pig_aoi, fill = NA, colour = aoi_colour, linewidth = 0.6) +
+  geom_sf(data = darwin, shape = 22, size = 2.5,
+          colour = halo_colour, fill = fg_colour, stroke = 0.5) +
+  geom_text_repel(data = darwin,
+                  aes(geometry = geometry, label = place), stat = "sf_coordinates",
+                  size = 3.2, colour = fg_colour, segment.colour = fg_colour,
+                  bg.colour = halo_colour, bg.r = 0.15,
+                  nudge_y = -40000, min.segment.length = 0, seed = 1) +
+  map_scale_bar(0.25) +
+  annotation_north_arrow(location = "tr", which_north = "true",
+                         style = north_arrow_fancy_orienteering(
+                           text_col = fg_colour, line_col = fg_colour,
+                           fill = c(fg_colour, halo_colour)),
+                         height = unit(1.2, "cm"), width = unit(1.2, "cm")) +
+  wind_scale +
+  coord_sf(crs = map_crs, expand = FALSE,
+           xlim = main_bbox[c("xmin", "xmax")], ylim = main_bbox[c("ymin", "ymax")]) +
+  map_theme
+
+p_cyclone_inset <- ggplot() +
+  base_inset +
+  geom_sf(data = pig_all_steps_sf, colour = pig_fix_colour, size = 0.05, alpha = 0.1) +
+  geom_sf(data = pig_aoi, fill = NA, colour = aoi_colour, linewidth = 0.7) +
+  geom_sf(data = pig_ref_point, colour = fg_colour, shape = 3, size = 2.5, stroke = 0.8) +
+  geom_sf(data = weather_stations, shape = 24, size = 2.8,
+          colour = halo_colour, fill = fg_colour, stroke = 0.5) +
+  geom_text_repel(data = weather_stations,
+                  aes(geometry = geometry, label = station), stat = "sf_coordinates",
+                  size = 3.2, colour = fg_colour, segment.colour = fg_colour,
+                  bg.colour = halo_colour, bg.r = 0.15,
+                  min.segment.length = 0, box.padding = 0.6, seed = 1) +
+  # top right, to keep it clear of the Jabiru label
+  map_scale_bar(0.4, location = "tr") +
+  scale_x_continuous(breaks = seq(132, 134, by = 0.2)) +
+  coord_sf(crs = map_crs, expand = FALSE,
+           xlim = inset_bbox[c("xmin", "xmax")], ylim = inset_bbox[c("ymin", "ymax")]) +
+  map_theme
+
+# the inset sits in the open water at the top left of the main map, and the
+# legend sits in its bottom-right corner, so the map fills the figure.
+# The position of the inset is in proportions of the main map panel
+
+# height of each map relative to its width (also used to size the saved figures)
+main_aspect <- unname(diff(main_bbox[c("ymin", "ymax")]) / diff(main_bbox[c("xmin", "xmax")]))
+inset_aspect <- unname(diff(inset_bbox[c("ymin", "ymax")]) / diff(inset_bbox[c("xmin", "xmax")]))
+
+# width of the inset, and the gap between the inset and the left and top
+# edges of the main map, as proportions of the main map's width
+inset_width <- 0.36
+inset_gap <- 0.015
+
+# convert to proportions of the main map's height, so the inset box has the
+# inset's shape and the left and top gaps are the same distance
+inset_height <- inset_width * inset_aspect / main_aspect
+inset_gap_y <- inset_gap / main_aspect
+
+inset_position <- c(left = inset_gap, bottom = 1 - inset_gap_y - inset_height,
+                    right = inset_gap + inset_width, top = 1 - inset_gap_y)
+
+p_cyclone_inset_in_main <- p_cyclone_inset +
+  # panel letter in the top-left corner of the inset
+  annotate("text", x = inset_bbox[["xmin"]], y = inset_bbox[["ymax"]], label = "B",
+           hjust = -0.5, vjust = 1.5, colour = fg_colour, fontface = "bold", size = 4) +
+  theme(axis.text = element_blank(),
+        axis.ticks = element_blank(),
+        axis.ticks.length = unit(0, "pt"),
+        panel.border = element_rect(colour = fg_colour, fill = NA, linewidth = 0.8),
+        plot.background = element_blank(),
+        plot.margin = margin(0, 0, 0, 0))
+
+p_cyclone_combined <- (p_cyclone_main +
+                         theme(legend.position = "inside",
+                               legend.position.inside = c(0.99, 0.01),
+                               legend.justification.inside = c(1, 0),
+                               legend.direction = "horizontal",
+                               legend.title.position = "top",
+                               legend.background = element_rect(fill = alpha("white", 0.85),
+                                                                colour = NA),
+                               legend.key.width = unit(8, "mm"),
+                               legend.key.height = unit(3, "mm"))) +
+  inset_element(p_cyclone_inset_in_main,
+                left = inset_position[["left"]], bottom = inset_position[["bottom"]],
+                right = inset_position[["right"]], top = inset_position[["top"]],
+                align_to = "panel", ignore_tag = TRUE) +
+  plot_annotation(tag_levels = "A", caption = map_caption) &
+  theme(plot.caption = element_text(size = 6))
+
+p_cyclone_combined
+
+# the extra height is for the axis labels and caption
+# bg = "white", as the blank inset background would otherwise make it transparent
+ggsave(paste0(outputs_dir, "cyclone_track_map.png"), p_cyclone_combined,
+       width = 180, height = 165 * main_aspect + 20, units = "mm", dpi = 600,
+       bg = "white")
+
+# the main map and inset saved separately, to combine manually if needed
+ggsave(paste0(outputs_dir, "cyclone_track_map_main.png"),
+       p_cyclone_main + labs(caption = map_caption) +
+         theme(legend.position = "bottom", plot.caption = element_text(size = 6)),
+       width = 180, height = 165 * main_aspect + 35, units = "mm", dpi = 600,
+       bg = "white")
+
+ggsave(paste0(outputs_dir, "cyclone_track_map_inset.png"), p_cyclone_inset,
+       width = 100, height = 85 * inset_aspect + 15, units = "mm", dpi = 600,
+       bg = "white")
 
 ```
 
@@ -905,7 +1183,8 @@ period_tracks <- period_sequences %>%
   summarise(do_union = FALSE, .groups = "drop") %>%
   st_cast("LINESTRING")
 
-mcp_maps <- lapply(sort(unique(mcp95$name)), function(pig) {
+# sort() of the factor gives the numeric order (Pig1, Pig2, ...)
+mcp_maps <- lapply(as.character(sort(unique(mcp95$name))), function(pig) {
   ggplot() +
     geom_sf(data = period_tracks %>% filter(name == pig),
             aes(colour = period), linewidth = 0.2, alpha = 0.5) +
@@ -942,7 +1221,7 @@ mcp_map <- leaflet() %>%
   addProviderTiles(providers$Esri.WorldImagery, group = "Satellite") %>%
   addProviderTiles(providers$OpenStreetMap, group = "Map")
 
-mcp_pigs <- sort(unique(mcp95$name))
+mcp_pigs <- as.character(sort(unique(mcp95$name)))
 
 # one layer group per pig, with its MCP and track for each period
 for (pig in mcp_pigs) {
