@@ -1013,7 +1013,7 @@ cat("\n\n:::\n")
 ```{r}
 
 s2 <- rast("mapping/feral_pig_aoi_S2_median_full_2025-09-12_to_2026-06-23.tif")
-# plot(s2)
+plot(s2)
 
 ```
 
@@ -1097,6 +1097,11 @@ writeRaster(slope, "mapping/slope_east_alligator_3112.tif", overwrite = TRUE)
 # Import shapefile of landcover data using sf
 landcover <- st_read("mapping/VegTypes_CDU2025.shp")
 landcover
+# plot(landcover["Veg_class"])
+
+landcover_bbox <- sf::st_bbox(landcover) %>% 
+  st_as_sfc() %>% 
+  st_transform(crs = 3112) 
 
 # Import shapefile of landcover data using terra
 # landcover <- vect("mapping/VegTypes_CDU2025.shp")
