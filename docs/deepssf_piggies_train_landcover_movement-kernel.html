@@ -214,6 +214,10 @@ div.csl-indent {
  <span class="dropdown-text">Re-colonisation Scenarios - Model Fitting</span></a>
   </li>  
         <li>
+    <a class="dropdown-item" href="./deepssf_movement_kernels.html">
+ <span class="dropdown-text">Re-colonisation Scenarios - Movement Kernels</span></a>
+  </li>  
+        <li>
     <a class="dropdown-item" href="./deepssf_piggies_predict_scenarios.html">
  <span class="dropdown-text">Re-colonisation Scenarios - Simulations</span></a>
   </li>  
@@ -15345,7 +15349,7 @@ max        0.002924      0.434440        0.563619</code></pre>
 </section>
 <section id="plot-the-predictive-performance-on-the-held-out-data" class="level2">
 <h2 class="anchored" data-anchor-id="plot-the-predictive-performance-on-the-held-out-data">Plot the predictive performance on the held-out data</h2>
-<div id="cell-69" class="cell" data-execution_count="36">
+<div id="cell-69" class="cell" data-execution_count="1">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb60"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb60-1"><a href="#cb60-1" aria-hidden="true" tabindex="-1"></a><span class="co"># The uniform probability of any cell in the window is 1/(W*H) = 1/(W^2) since W=H.</span></span>
@@ -15377,13 +15381,20 @@ max        0.002924      0.434440        0.563619</code></pre>
 <span id="cb60-27"><a href="#cb60-27" aria-hidden="true" tabindex="-1"></a>plt.suptitle(<span class="st">"Next-step probability distributions (test set)"</span>, y<span class="op">=</span><span class="fl">1.02</span>)</span>
 <span id="cb60-28"><a href="#cb60-28" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
 <span id="cb60-29"><a href="#cb60-29" aria-hidden="true" tabindex="-1"></a>plt.savefig(<span class="bu">str</span>(OUTPUT_DIR <span class="op">/</span> <span class="st">"validation_probs.png"</span>), dpi<span class="op">=</span><span class="dv">100</span>, bbox_inches<span class="op">=</span><span class="st">"tight"</span>)</span>
-<span id="cb60-30"><a href="#cb60-30" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb60-30"><a href="#cb60-30" aria-hidden="true" tabindex="-1"></a>plt.show() </span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
-<div class="cell-output cell-output-display">
-<div>
-<figure class="figure">
-<p><img src="deepssf_piggies_train_landcover_movement-kernel_files/figure-html/cell-36-output-1.png" class="img-fluid figure-img"></p>
-</figure>
+<div class="cell-output cell-output-error">
+<div class="ansi-escaped-output">
+<pre><span class="ansi-red-fg">---------------------------------------------------------------------------</span>
+<span class="ansi-red-fg">NameError</span>                                 Traceback (most recent call last)
+<span class="ansi-cyan-fg">Cell</span><span class="ansi-cyan-fg"> </span><span class="ansi-green-fg">In[1]</span><span class="ansi-green-fg">, line 2</span>
+<span class="ansi-green-fg">      1</span> <span style="font-style:italic;color:rgb(95,135,135)"># The uniform probability of any cell in the window is 1/(W*H) = 1/(W^2) since W=H.</span>
+<span class="ansi-green-fg">----&gt; </span><span class="ansi-green-fg">2</span> uniform_prob = <span class="ansi-green-fg">1</span>/(WINDOW_SIZE ** <span class="ansi-green-fg">2</span>)
+<span class="ansi-green-fg">      3</span> uniform_prob
+<span class="ansi-green-fg">      4</span> 
+<span class="ansi-green-fg">      5</span> fig, axes = plt.subplots(<span class="ansi-green-fg">1</span>, <span class="ansi-green-fg">3</span>, figsize=(<span class="ansi-green-fg">12</span>, <span class="ansi-green-fg">3</span>))
+
+<span class="ansi-red-fg">NameError</span>: name 'WINDOW_SIZE' is not defined</pre>
 </div>
 </div>
 </div>

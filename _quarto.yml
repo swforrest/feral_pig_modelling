@@ -45,6 +45,8 @@ website:
           href: deepssf_habitat_explorer.qmd
         - text: "Re-colonisation Scenarios - Model Fitting"
           href: deepssf_piggies_train_landcover_movement-kernel.ipynb
+        - text: "Re-colonisation Scenarios - Movement Kernels"
+          href: deepssf_movement_kernels.ipynb
         - text: "Re-colonisation Scenarios - Simulations"
           href: deepssf_piggies_predict_scenarios.ipynb
         

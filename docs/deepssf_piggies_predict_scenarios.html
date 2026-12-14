@@ -214,6 +214,10 @@ div.csl-indent {
  <span class="dropdown-text">Re-colonisation Scenarios - Model Fitting</span></a>
   </li>  
         <li>
+    <a class="dropdown-item" href="./deepssf_movement_kernels.html">
+ <span class="dropdown-text">Re-colonisation Scenarios - Movement Kernels</span></a>
+  </li>  
+        <li>
     <a class="dropdown-item" href="./deepssf_piggies_predict_scenarios.html">
  <span class="dropdown-text">Re-colonisation Scenarios - Simulations</span></a>
   </li>  
@@ -802,7 +806,7 @@ Blue polygon: 15 vertices, area = 5.46 km²</code></pre>
 <p>Add buffers to each polygon at distances of 500m, 1km, 2km, 5km and 10km.</p>
 <p>Each buffer is then clipped to the raster extent and has the sea removed, since it is inaccessible to pigs: the clipped areas are where simulated pigs can be placed or removed.</p>
 <p>The water layer holds the sea plus islands and sandbars within it, narrow creek inlets running off the coast and small inland fragments. We only want the coastline, so we keep the large water bodies (the sea), fill their holes (islands), and apply a morphological opening (shrink then grow by <code>COAST_SMOOTHING</code> metres) to cut off inlets narrower than twice that distance. Any buffer fragments left below <code>MIN_FRAGMENT_AREA</code> are then dropped.</p>
-<div id="cell-13" class="cell" data-execution_count="45">
+<div id="cell-13" class="cell" data-execution_count="52">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>BUFFER_DISTANCES <span class="op">=</span> [<span class="dv">500</span>, <span class="dv">1000</span>, <span class="dv">1500</span>, <span class="dv">2500</span>, <span class="dv">3750</span>, <span class="dv">5000</span>, <span class="dv">7500</span>, <span class="dv">10000</span>]  <span class="co"># metres (raster CRS units)</span></span>
@@ -898,7 +902,8 @@ Blue polygon: 15 vertices, area = 5.46 km²</code></pre>
 <span id="cb14-91"><a href="#cb14-91" aria-hidden="true" tabindex="-1"></a>np.atleast_1d(axes)[<span class="dv">0</span>].set_ylabel(<span class="st">"Northing (m)"</span>)</span>
 <span id="cb14-92"><a href="#cb14-92" aria-hidden="true" tabindex="-1"></a>fig.suptitle(<span class="st">"Scenario polygons and control buffers (clipped to raster extent, sea removed)"</span>)</span>
 <span id="cb14-93"><a href="#cb14-93" aria-hidden="true" tabindex="-1"></a>plt.tight_layout()</span>
-<span id="cb14-94"><a href="#cb14-94" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb14-94"><a href="#cb14-94" aria-hidden="true" tabindex="-1"></a>plt.savefig(<span class="bu">str</span>(OUTPUT_DIR <span class="op">/</span> <span class="ss">f"polygon_buffers.png"</span>), dpi<span class="op">=</span><span class="dv">300</span>)</span>
+<span id="cb14-95"><a href="#cb14-95" aria-hidden="true" tabindex="-1"></a>plt.show()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-stdout">
 <pre><code>Water layer area: 82.53 km², sea (coastline only): 81.81 km²
@@ -2711,7 +2716,7 @@ Heatmap grid: 668 x 858 cells of 40 m
 <p>With these simulated locations, we calculate the heatmap as above, as well as counting the number of trajectories that re-enter the Spooky Swamp polygon.</p>
 <p>No burn-in is discarded here: pigs are removed based on their starting location (step 0), and every simulated step after that counts towards recolonisation, so the counts describe what happens from the moment of removal.</p>
 <p>Each scenario is compared with a <strong>no removal</strong> baseline that keeps every trajectory.</p>
-<div id="cell-77" class="cell" data-execution_count="38">
+<div id="cell-77" class="cell" data-execution_count="46">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb77"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb77-1"><a href="#cb77-1" aria-hidden="true" tabindex="-1"></a>SCENARIO_NAME   <span class="op">=</span> <span class="st">"Spooky swamp"</span>  <span class="co"># key into buffered_polygons</span></span>
@@ -2828,7 +2833,7 @@ Window    : steps 0 to 364 (2025-10-10 09:30 to 2025-10-17 23:30, 7.6 days)
 <p>For each scenario, remove the trajectories that started in the removal area, optionally keep <code>N_SCENARIO_TRAJ</code> of the rest, then count how many of the remaining pigs enter the polygon, how soon, and how much time they spend there. Days are counted from the start of the window, and pig-days are the number of simulated locations multiplied by the step length.</p>
 <p>When <code>N_SCENARIO_TRAJ</code> is set, every scenario draws from the same random order of trajectories, so differences between scenarios come from the removal rather than from a different random subset.</p>
 <p>With the default window (the whole simulation), every entry into the polygon is a recolonisation after removal. If <code>WINDOW_START</code> is later than the start of the simulation, a pig counts as entering the polygon if it is there at any time during the window. That includes pigs that recolonised before the window began, which then show as entering on day 0.</p>
-<div id="cell-79" class="cell" data-execution_count="39">
+<div id="cell-79" class="cell" data-execution_count="47">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb79"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb79-1"><a href="#cb79-1" aria-hidden="true" tabindex="-1"></a>scenario_results <span class="op">=</span> {}  <span class="co"># label -&gt; dict of the kept trajectories, heatmap and first entries</span></span>
@@ -2923,7 +2928,7 @@ Window    : steps 0 to 364 (2025-10-10 09:30 to 2025-10-17 23:30, 7.6 days)
 <div class="cell-output cell-output-stdout">
 <pre><code>Spooky swamp: 7.6 days of simulation, times since the start of the window</code></pre>
 </div>
-<div class="cell-output cell-output-display" data-execution_count="39">
+<div class="cell-output cell-output-display" data-execution_count="47">
 <div>
 
 
@@ -3028,6 +3033,18 @@ Window    : steps 0 to 364 (2025-10-10 09:30 to 2025-10-17 23:30, 7.6 days)
 <td>236.98</td>
 </tr>
 <tr class="odd">
+<th data-quarto-table-cell-role="th">Polygon + 3.75 km</th>
+<td>61.83</td>
+<td>268</td>
+<td>4732</td>
+<td>2</td>
+<td>0.04</td>
+<td>4.80</td>
+<td>3.50</td>
+<td>140.0</td>
+<td>313.81</td>
+</tr>
+<tr class="even">
 <th data-quarto-table-cell-role="th">Polygon + 5 km</th>
 <td>91.12</td>
 <td>501</td>
@@ -3039,7 +3056,7 @@ Window    : steps 0 to 364 (2025-10-10 09:30 to 2025-10-17 23:30, 7.6 days)
 <td>152.0</td>
 <td>445.69</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <th data-quarto-table-cell-role="th">Polygon + 7.5 km</th>
 <td>160.98</td>
 <td>785</td>
@@ -3051,7 +3068,7 @@ Window    : steps 0 to 364 (2025-10-10 09:30 to 2025-10-17 23:30, 7.6 days)
 <td>155.0</td>
 <td>392.08</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <th data-quarto-table-cell-role="th">Polygon + 10 km</th>
 <td>245.33</td>
 <td>1204</td>
@@ -3074,7 +3091,7 @@ Window    : steps 0 to 364 (2025-10-10 09:30 to 2025-10-17 23:30, 7.6 days)
 <h3 class="anchored" data-anchor-id="trajectory-plots-for-each-scenario">Trajectory plots for each scenario</h3>
 <p>For each scenario, the trajectories of the pigs that enter the polygon during the window, drawn over the whole landscape. Each panel also marks where those pigs are at the start of the window (their starting locations, for the whole run) and shows a few of the other remaining pigs in grey for context.</p>
 <p>The side-by-side figure is shown here; a larger figure for each scenario is saved to <code>SCENARIO_PLOT_DIR</code> for a closer look.</p>
-<div id="cell-81" class="cell" data-execution_count="40">
+<div id="cell-81" class="cell" data-execution_count="48">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb81"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb81-1"><a href="#cb81-1" aria-hidden="true" tabindex="-1"></a>N_CONTEXT_TRAJ <span class="op">=</span> <span class="dv">25</span>   <span class="co"># kept trajectories that never enter the polygon, drawn in grey for context</span></span>
@@ -3184,7 +3201,7 @@ Window    : steps 0 to 364 (2025-10-10 09:30 to 2025-10-17 23:30, 7.6 days)
 <h3 class="anchored" data-anchor-id="all-trajectories-for-each-scenario">All trajectories for each scenario</h3>
 <p>Every remaining trajectory in each scenario, over the whole landscape, with each pig’s starting location (step 0). The pigs that enter the polygon are drawn in red on top; every other pig gets a shade of viridis, and keeps it in every scenario. If the window starts after the start of the simulation, the lines show only the window, so they won’t begin at the starting locations.</p>
 <p>Drawing every trajectory is slow, so the per-scenario figures are saved to <code>SCENARIO_PLOT_DIR</code> rather than shown here; only the side-by-side figure is shown.</p>
-<div id="cell-83" class="cell" data-execution_count="41">
+<div id="cell-83" class="cell" data-execution_count="49">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb83"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb83-1"><a href="#cb83-1" aria-hidden="true" tabindex="-1"></a>ALL_TRAJ_PLOT_EVERY <span class="op">=</span> <span class="dv">1</span>  <span class="co"># draw every nth location (4 = every 2 h); increase for long windows</span></span>
@@ -3300,7 +3317,7 @@ Window    : steps 0 to 364 (2025-10-10 09:30 to 2025-10-17 23:30, 7.6 days)
 <section id="heatmaps-for-each-removal-scenario" class="level3">
 <h3 class="anchored" data-anchor-id="heatmaps-for-each-removal-scenario">Heatmaps for each removal scenario</h3>
 <p>All panels share one log colour scale and show the whole landscape, so they can be compared directly. Each heatmap is also written to a GeoTIFF. A larger figure for each scenario, on the same colour scale, is saved to <code>SCENARIO_PLOT_DIR</code>.</p>
-<div id="cell-85" class="cell" data-execution_count="42">
+<div id="cell-85" class="cell" data-execution_count="50">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb86"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb86-1"><a href="#cb86-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Shared log colour scale, so the scenarios can be compared cell for cell</span></span>
@@ -3395,6 +3412,7 @@ Wrote outputs/alphaearth/2026-10-29_1_scenarios/removal_heatmap_spooky_swamp_202
 Wrote outputs/alphaearth/2026-10-29_1_scenarios/removal_heatmap_spooky_swamp_20251010-20251017_polygon_1km.tif (0.31 MB)
 Wrote outputs/alphaearth/2026-10-29_1_scenarios/removal_heatmap_spooky_swamp_20251010-20251017_polygon_1.5km.tif (0.31 MB)
 Wrote outputs/alphaearth/2026-10-29_1_scenarios/removal_heatmap_spooky_swamp_20251010-20251017_polygon_2.5km.tif (0.30 MB)
+Wrote outputs/alphaearth/2026-10-29_1_scenarios/removal_heatmap_spooky_swamp_20251010-20251017_polygon_3.75km.tif (0.30 MB)
 Wrote outputs/alphaearth/2026-10-29_1_scenarios/removal_heatmap_spooky_swamp_20251010-20251017_polygon_5km.tif (0.28 MB)
 Wrote outputs/alphaearth/2026-10-29_1_scenarios/removal_heatmap_spooky_swamp_20251010-20251017_polygon_7.5km.tif (0.27 MB)
 Wrote outputs/alphaearth/2026-10-29_1_scenarios/removal_heatmap_spooky_swamp_20251010-20251017_polygon_10km.tif (0.24 MB)</code></pre>
@@ -3404,7 +3422,7 @@ Wrote outputs/alphaearth/2026-10-29_1_scenarios/removal_heatmap_spooky_swamp_202
 <section id="recolonisation-over-time" class="level3">
 <h3 class="anchored" data-anchor-id="recolonisation-over-time">Recolonisation over time</h3>
 <p>The cumulative number of pigs that have entered the polygon, by days since the start of the window. The dashed line is the no-removal baseline, where pigs that started in the polygon count as entering on day 0.</p>
-<div id="cell-87" class="cell" data-execution_count="43">
+<div id="cell-87" class="cell" data-execution_count="51">
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb88"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb88-1"><a href="#cb88-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Cumulative number of pigs that have entered the polygon since the start of the</span></span>
