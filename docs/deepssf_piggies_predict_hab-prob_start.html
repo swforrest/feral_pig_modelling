@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="author" content="Scott Forrest">
-<meta name="dcterms.date" content="2026-12-03">
+<meta name="dcterms.date" content="2026-12-14">
 
 <title>deepSSF Predictions – Kakadu Pig Modelling</title>
 <style>
@@ -209,6 +209,14 @@ div.csl-indent {
     <a class="dropdown-item" href="./deepssf_habitat_explorer.html">
  <span class="dropdown-text">Habitat Selection Explorer</span></a>
   </li>  
+        <li>
+    <a class="dropdown-item" href="./deepssf_piggies_train_landcover_movement-kernel.html">
+ <span class="dropdown-text">Re-colonisation Scenarios - Model Fitting</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./deepssf_piggies_predict_scenarios.html">
+ <span class="dropdown-text">Re-colonisation Scenarios - Simulations</span></a>
+  </li>  
     </ul>
   </li>
 </ul>
@@ -355,7 +363,7 @@ div.csl-indent {
     <div>
     <div class="quarto-title-meta-heading">Published</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">December 3, 2026</p>
+      <p class="date">December 14, 2026</p>
     </div>
   </div>
   
@@ -1785,7 +1793,9 @@ Starting time      : day 283, 9.50 h</code></pre>
 <span id="cb46-8"><a href="#cb46-8" aria-hidden="true" tabindex="-1"></a>    save_path<span class="op">=</span><span class="bu">str</span>(OUTPUT_DIR <span class="op">/</span> <span class="st">"simulated_trajectory_map.html"</span>),</span>
 <span id="cb46-9"><a href="#cb46-9" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb46-10"><a href="#cb46-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb46-11"><a href="#cb46-11" aria-hidden="true" tabindex="-1"></a>show_map(fmap, <span class="st">"simulated_trajectory_map.html"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb46-11"><a href="#cb46-11" aria-hidden="true" tabindex="-1"></a><span class="co"># Display the saved HTML in an iframe rather than inline, so the map isn't</span></span>
+<span id="cb46-12"><a href="#cb46-12" aria-hidden="true" tabindex="-1"></a><span class="co"># embedded in the notebook (Quarto copies outputs/**/*.html into the site)</span></span>
+<span id="cb46-13"><a href="#cb46-13" aria-hidden="true" tabindex="-1"></a>IFrame(src<span class="op">=</span>(OUTPUT_DIR <span class="op">/</span> <span class="st">"simulated_trajectory_map.html"</span>).as_posix(), width<span class="op">=</span><span class="st">"100%"</span>, height<span class="op">=</span><span class="dv">650</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 <div class="cell-output cell-output-stdout">
 <pre><code>Map saved: outputs/alphaearth/2026-10-29_1/simulated_trajectory_map.html</code></pre>

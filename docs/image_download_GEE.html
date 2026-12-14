@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="author" content="Scott Forrest">
-<meta name="dcterms.date" content="2026-12-03">
+<meta name="dcterms.date" content="2026-12-14">
 
 <title>Earth Engine imagery for the feral pig tracking AOI – Kakadu Pig Modelling</title>
 <style>
@@ -4170,6 +4170,14 @@ background-color: #f8f9fa;
     <a class="dropdown-item" href="./deepssf_habitat_explorer.html">
  <span class="dropdown-text">Habitat Selection Explorer</span></a>
   </li>  
+        <li>
+    <a class="dropdown-item" href="./deepssf_piggies_train_landcover_movement-kernel.html">
+ <span class="dropdown-text">Re-colonisation Scenarios - Model Fitting</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./deepssf_piggies_predict_scenarios.html">
+ <span class="dropdown-text">Re-colonisation Scenarios - Simulations</span></a>
+  </li>  
     </ul>
   </li>
 </ul>
@@ -4248,7 +4256,7 @@ background-color: #f8f9fa;
     <div>
     <div class="quarto-title-meta-heading">Published</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">December 3, 2026</p>
+      <p class="date">December 14, 2026</p>
     </div>
   </div>
   
@@ -4333,8 +4341,17 @@ background-color: var(--colab-primary-surface-color, white);
 </style>
             
 </div>
+<div class="cell-output cell-output-display">
+<p>To authorize access needed by Earth Engine, open the following
+        URL in a web browser and follow the instructions:</p>
+        <p><a href="https://code.earthengine.google.com/client-auth?scopes=https%3A//www.googleapis.com/auth/earthengine%20https%3A//www.googleapis.com/auth/cloud-platform%20https%3A//www.googleapis.com/auth/drive%20https%3A//www.googleapis.com/auth/devstorage.full_control&amp;request_id=b5FNg8JT1D00pWIi8k99rDnGVE9E3YJVsNmGICKBR8w&amp;tc=WUgalQeZjwyzb3epje0PJilWBIRiJNP0x63bkmZhCr0&amp;cc=Yed-qWMHtp5yShbN8dYmH1ZcHnr6sphWpgQtgzDPPco">https://code.earthengine.google.com/client-auth?scopes=https%3A//www.googleapis.com/auth/earthengine%20https%3A//www.googleapis.com/auth/cloud-platform%20https%3A//www.googleapis.com/auth/drive%20https%3A//www.googleapis.com/auth/devstorage.full_control&amp;request_id=b5FNg8JT1D00pWIi8k99rDnGVE9E3YJVsNmGICKBR8w&amp;tc=WUgalQeZjwyzb3epje0PJilWBIRiJNP0x63bkmZhCr0&amp;cc=Yed-qWMHtp5yShbN8dYmH1ZcHnr6sphWpgQtgzDPPco</a></p>
+        <p>The authorization workflow will generate a code, which you should paste in the box below.</p>
+        
+</div>
 <div class="cell-output cell-output-stdout">
-<pre><code>Earth Engine initialised</code></pre>
+<pre><code>
+Successfully saved authorization token.
+Earth Engine authenticated and initialised</code></pre>
 </div>
 </div>
 </section>
@@ -4352,8 +4369,8 @@ background-color: var(--colab-primary-surface-color, white);
 <span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>TIME_COLS <span class="op">=</span> [<span class="st">&#39;t1_&#39;</span>, <span class="st">&#39;t2_&#39;</span>]       <span class="co"># all columns holding timestamps</span></span>
 <span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="co"># --- Area of interest ------------------------------------------------------</span></span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>AOI_NAME <span class="op">=</span> <span class="st">&#39;feral_pig_aoi&#39;</span>       <span class="co"># used as the filename prefix for every export</span></span>
-<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>BUFFER_M <span class="op">=</span> <span class="dv">2500</span>                  <span class="co"># buffer around the data bounding box</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>AOI_NAME <span class="op">=</span> <span class="st">&#39;feral_pig_prediction_aoi&#39;</span>       <span class="co"># used as the filename prefix for every export</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>BUFFER_M <span class="op">=</span> <span class="dv">10000</span>                  <span class="co"># buffer around the data bounding box (metres)</span></span>
 <span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a><span class="co"># --- Sentinel-2 ------------------------------------------------------------</span></span>
 <span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a><span class="co"># Which bands to export. The composite is always built with all optical bands</span></span>
@@ -4369,7 +4386,7 @@ background-color: var(--colab-primary-surface-color, white);
 <span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a>ALPHAEARTH_YEAR <span class="op">=</span> <span class="va">None</span></span>
 <span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a><span class="co"># --- Export ----------------------------------------------------------------</span></span>
-<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a>EXPORT_SCALE   <span class="op">=</span> <span class="dv">20</span>              <span class="co"># metres per pixel (S2 and AlphaEarth are 10 m)</span></span>
+<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a>EXPORT_SCALE   <span class="op">=</span> <span class="dv">10</span>              <span class="co"># metres per pixel (S2 and AlphaEarth are 10 m)</span></span>
 <span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a>EXPORT_CRS     <span class="op">=</span> <span class="st">&#39;EPSG:3112&#39;</span>     <span class="co"># match the tracking data so rasters line up</span></span>
 <span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a>DESTINATION    <span class="op">=</span> <span class="st">&#39;auto&#39;</span>          <span class="co"># &#39;auto&#39; | &#39;local&#39; | &#39;drive&#39;</span></span>
 <span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a>LOCAL_DIR      <span class="op">=</span> <span class="st">&#39;mapping&#39;</span>       <span class="co"># where local GeoTIFFs are written</span></span>
@@ -4468,9 +4485,9 @@ background-color: var(--colab-primary-surface-color, white);
 </div>
 <div class="cell-output cell-output-stdout">
 <pre><code>Tracking data:   246,323 steps from 28 individuals
-Buffered extent: 70.2 km x 51.5 km (EPSG:3112, 2 km buffer)
-AOI (WGS84):     132.1250, -12.5592 -&gt; 132.7633, -12.0950
-AOI area:        3,579 km2</code></pre>
+Buffered extent: 85.2 km x 66.5 km (EPSG:3112, 10 km buffer)
+AOI (WGS84):     132.0562, -12.6264 -&gt; 132.8314, -12.0276
+AOI area:        5,606 km2</code></pre>
 </div>
 </div>
 <section id="temporal-extent" class="level2">
@@ -4569,7 +4586,7 @@ background-color: var(--colab-primary-surface-color, white);
 </div>
 <div class="cell-output cell-output-display" data-execution_count="6">
 <script type="application/vnd.jupyter.widget-view+json">
-{"model_id":"a767d7bad8f14d11a65b5d74b694408d","version_major":2,"version_minor":0,"quarto_mimetype":"application/vnd.jupyter.widget-view+json"}
+{"model_id":"0385c367c514434c8e3a1fd77926b142","version_major":2,"version_minor":0,"quarto_mimetype":"application/vnd.jupyter.widget-view+json"}
 </script>
 </div>
 </div>
@@ -4685,7 +4702,7 @@ background-color: var(--colab-primary-surface-color, white);
             
 </div>
 <div class="cell-output cell-output-stdout">
-<pre><code>Found 94 S2 granules for 2025-09-12 to 2026-06-23
+<pre><code>Found 96 S2 granules for 2025-09-12 to 2026-06-23
 Composite bands: [&#39;B1&#39;, &#39;B2&#39;, &#39;B3&#39;, &#39;B4&#39;, &#39;B5&#39;, &#39;B6&#39;, &#39;B7&#39;, &#39;B8&#39;, &#39;B8A&#39;, &#39;B9&#39;, &#39;B11&#39;, &#39;B12&#39;]</code></pre>
 </div>
 </div>
@@ -4991,7 +5008,7 @@ background-color: var(--colab-primary-surface-color, white);
 </div>
 <div class="cell-output cell-output-display" data-execution_count="12">
 <script type="application/vnd.jupyter.widget-view+json">
-{"model_id":"54b1620537ec4f98b3055f7873432e30","version_major":2,"version_minor":0,"quarto_mimetype":"application/vnd.jupyter.widget-view+json"}
+{"model_id":"32225834e7e646ca892366c81cb43472","version_major":2,"version_minor":0,"quarto_mimetype":"application/vnd.jupyter.widget-view+json"}
 </script>
 </div>
 </div>
@@ -5001,7 +5018,7 @@ background-color: var(--colab-primary-surface-color, white);
 <p>File names carry the AOI name, the product, and the period/year so that different runs don’t overwrite each other.</p>
 <section id="sentinel-2-median-composite-1" class="level2">
 <h2 class="anchored" data-anchor-id="sentinel-2-median-composite-1">Sentinel-2 median composite</h2>
-<div id="69ed4fb4" class="cell" data-execution_count="22">
+<div id="69ed4fb4" class="cell" data-execution_count="13">
 <details open class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb19"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a>period_tag <span class="op">=</span> <span class="ss">f&quot;</span><span class="sc">{</span>start_date<span class="sc">}</span><span class="ss">_to_</span><span class="sc">{</span>end_date<span class="sc">}</span><span class="ss">&quot;</span></span>
@@ -5037,18 +5054,18 @@ background-color: var(--colab-primary-surface-color, white);
 </div>
 <div class="cell-output cell-output-stdout">
 <pre><code>
-feral_pig_aoi_S2_median_full_2025-09-12_to_2026-06-23: ~215 MB uncompressed at 20 m (int16)
+feral_pig_prediction_aoi_S2_median_full_2025-09-12_to_2026-06-23: ~1,346 MB uncompressed at 10 m (int16)
   -&gt; auto-selected &#39;drive&#39; (local limit 32 MB)
-  -&gt; started Drive export to &#39;feral_pig_mapping/feral_pig_aoi_S2_median_full_2025-09-12_to_2026-06-23&#39; (task ZOBI4BSG4CQLALUK6E7M3IFH)</code></pre>
+  -&gt; started Drive export to &#39;feral_pig_mapping/feral_pig_prediction_aoi_S2_median_full_2025-09-12_to_2026-06-23&#39; (task BLMEJ3WGFDKFBFNRHSUVU4IV)</code></pre>
 </div>
-<div class="cell-output cell-output-display" data-execution_count="22">
-<pre><code>&lt;Task ZOBI4BSG4CQLALUK6E7M3IFH EXPORT_IMAGE: feral_pig_aoi_S2_median_full_2025-09-12_to_2026-06-23 (UNSUBMITTED)&gt;</code></pre>
+<div class="cell-output cell-output-display" data-execution_count="13">
+<pre><code>&lt;Task BLMEJ3WGFDKFBFNRHSUVU4IV EXPORT_IMAGE: feral_pig_prediction_aoi_S2_median_full_2025-09-12_to_2026-06-23 (UNSUBMITTED)&gt;</code></pre>
 </div>
 </div>
 </section>
 <section id="ndvi-ndwi-ndmi" class="level2">
 <h2 class="anchored" data-anchor-id="ndvi-ndwi-ndmi">NDVI / NDWI / NDMI</h2>
-<div id="2db3e9ec" class="cell" data-execution_count="23">
+<div id="2db3e9ec" class="cell" data-execution_count="14">
 <details open class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a>export_image(</span>
@@ -5081,19 +5098,19 @@ background-color: var(--colab-primary-surface-color, white);
 </div>
 <div class="cell-output cell-output-stdout">
 <pre><code>
-feral_pig_aoi_S2_indices_2025-09-12_to_2026-06-23: ~54 MB uncompressed at 20 m (int16)
+feral_pig_prediction_aoi_S2_indices_2025-09-12_to_2026-06-23: ~336 MB uncompressed at 10 m (int16)
   -&gt; auto-selected &#39;drive&#39; (local limit 32 MB)
-  -&gt; started Drive export to &#39;feral_pig_mapping/feral_pig_aoi_S2_indices_2025-09-12_to_2026-06-23&#39; (task O4FOCJFZI3M5J2HAC6V5OHZ7)</code></pre>
+  -&gt; started Drive export to &#39;feral_pig_mapping/feral_pig_prediction_aoi_S2_indices_2025-09-12_to_2026-06-23&#39; (task HWE6PV3V44BY3BUMGCJUKEGI)</code></pre>
 </div>
-<div class="cell-output cell-output-display" data-execution_count="23">
-<pre><code>&lt;Task O4FOCJFZI3M5J2HAC6V5OHZ7 EXPORT_IMAGE: feral_pig_aoi_S2_indices_2025-09-12_to_2026-06-23 (UNSUBMITTED)&gt;</code></pre>
+<div class="cell-output cell-output-display" data-execution_count="14">
+<pre><code>&lt;Task HWE6PV3V44BY3BUMGCJUKEGI EXPORT_IMAGE: feral_pig_prediction_aoi_S2_indices_2025-09-12_to_2026-06-23 (UNSUBMITTED)&gt;</code></pre>
 </div>
 </div>
 </section>
 <section id="alphaearth-embedding" class="level2">
 <h2 class="anchored" data-anchor-id="alphaearth-embedding">AlphaEarth embedding</h2>
 <p>Left as float32: the embedding values are already unit-scaled and the whole point of them is fine-grained numerical structure, so packing them into int16 is a false economy. To trim the size, coarsen <code>EXPORT_SCALE</code> or select a subset of the 64 bands instead.</p>
-<div id="2e9b4410" class="cell" data-execution_count="24">
+<div id="2e9b4410" class="cell" data-execution_count="15">
 <details open class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb25"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a>export_image(</span>
@@ -5126,19 +5143,19 @@ background-color: var(--colab-primary-surface-color, white);
 </div>
 <div class="cell-output cell-output-stdout">
 <pre><code>
-feral_pig_aoi_alphaearth_2025: ~2,291 MB uncompressed at 20 m (float32)
+feral_pig_prediction_aoi_alphaearth_2025: ~14,352 MB uncompressed at 10 m (float32)
   -&gt; auto-selected &#39;drive&#39; (local limit 32 MB)
-  -&gt; started Drive export to &#39;feral_pig_mapping/feral_pig_aoi_alphaearth_2025&#39; (task JWDK554ELLL5ELEOSO6QKFXC)</code></pre>
+  -&gt; started Drive export to &#39;feral_pig_mapping/feral_pig_prediction_aoi_alphaearth_2025&#39; (task QEWAQ26V2DBUMVZQMUN76EUG)</code></pre>
 </div>
-<div class="cell-output cell-output-display" data-execution_count="24">
-<pre><code>&lt;Task JWDK554ELLL5ELEOSO6QKFXC EXPORT_IMAGE: feral_pig_aoi_alphaearth_2025 (UNSUBMITTED)&gt;</code></pre>
+<div class="cell-output cell-output-display" data-execution_count="15">
+<pre><code>&lt;Task QEWAQ26V2DBUMVZQMUN76EUG EXPORT_IMAGE: feral_pig_prediction_aoi_alphaearth_2025 (UNSUBMITTED)&gt;</code></pre>
 </div>
 </div>
 </section>
 <section id="monitor-the-drive-tasks" class="level2">
 <h2 class="anchored" data-anchor-id="monitor-the-drive-tasks">Monitor the Drive tasks</h2>
 <p>Drive exports run asynchronously on Google’s servers - this notebook can be closed and the tasks will keep going. Re-run the cell below to check progress, or watch them at <a href="https://code.earthengine.google.com/tasks">code.earthengine.google.com</a>. Finished files appear in Google Drive under <code>feral_pig_mapping</code>.</p>
-<div id="c7916e35" class="cell" data-execution_count="25">
+<div id="c7916e35" class="cell" data-execution_count="18">
 <details open class="code-fold">
 <summary>Show the code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb28"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> print_task_status(tasks<span class="op">=</span><span class="va">None</span>):</span>
@@ -5180,9 +5197,9 @@ background-color: var(--colab-primary-surface-color, white);
             
 </div>
 <div class="cell-output cell-output-stdout">
-<pre><code>feral_pig_aoi_S2_median_full_2025-09-12_to_2026-06-23   RUNNING     
-feral_pig_aoi_S2_indices_2025-09-12_to_2026-06-23       RUNNING     
-feral_pig_aoi_alphaearth_2025                           RUNNING     </code></pre>
+<pre><code>feral_pig_prediction_aoi_S2_median_full_2025-09-12_to_2026-06-23 RUNNING     
+feral_pig_prediction_aoi_S2_indices_2025-09-12_to_2026-06-23 READY       
+feral_pig_prediction_aoi_alphaearth_2025                READY       </code></pre>
 </div>
 </div>
 

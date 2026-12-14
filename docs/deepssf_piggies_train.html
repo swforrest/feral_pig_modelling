@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="author" content="Scott Forrest">
-<meta name="dcterms.date" content="2026-12-03">
+<meta name="dcterms.date" content="2026-12-14">
 
 <title>deepSSF Model Training – Kakadu Pig Modelling</title>
 <style>
@@ -209,6 +209,14 @@ div.csl-indent {
     <a class="dropdown-item" href="./deepssf_habitat_explorer.html">
  <span class="dropdown-text">Habitat Selection Explorer</span></a>
   </li>  
+        <li>
+    <a class="dropdown-item" href="./deepssf_piggies_train_landcover_movement-kernel.html">
+ <span class="dropdown-text">Re-colonisation Scenarios - Model Fitting</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./deepssf_piggies_predict_scenarios.html">
+ <span class="dropdown-text">Re-colonisation Scenarios - Simulations</span></a>
+  </li>  
     </ul>
   </li>
 </ul>
@@ -316,7 +324,7 @@ div.csl-indent {
     <div>
     <div class="quarto-title-meta-heading">Published</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">December 3, 2026</p>
+      <p class="date">December 14, 2026</p>
     </div>
   </div>
   
@@ -965,10 +973,10 @@ Spatial channels: 67</code></pre>
 <h2 class="anchored" data-anchor-id="window_size"><code>WINDOW_SIZE</code></h2>
 <p>The size of the local availability window in cells/pixels.</p>
 <p>The maximum step length that the model will allow is the distance between the centre cell and the nearest edge (in reality some steps may be longer if they are in the corners).</p>
-<div id="cell-19" class="cell" data-execution_count="11">
+<div id="cell-19" class="cell">
 <details class="code-fold">
 <summary>Show code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>WINDOW_SIZE <span class="op">=</span> <span class="dv">51</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>WINDOW_SIZE <span class="op">=</span> <span class="dv">75</span></span>
 <span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb17-3"><a href="#cb17-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(<span class="ss">f"Pixel size: </span><span class="sc">{</span>PIXEL_SIZE<span class="sc">}</span><span class="ss"> m  →  window </span><span class="sc">{</span>WINDOW_SIZE<span class="sc">}</span><span class="ss"> px = "</span></span>
 <span id="cb17-4"><a href="#cb17-4" aria-hidden="true" tabindex="-1"></a>      <span class="ss">f"</span><span class="sc">{</span>WINDOW_SIZE <span class="op">*</span> PIXEL_SIZE<span class="sc">:,.0f}</span><span class="ss"> m across"</span>)</span>

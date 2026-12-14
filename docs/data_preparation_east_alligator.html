@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="author" content="Scott Forrest">
-<meta name="dcterms.date" content="2026-11-24">
+<meta name="dcterms.date" content="2026-12-14">
 
 <title>Data Preparation – Kakadu Pig Modelling</title>
 <style>
@@ -207,6 +207,14 @@ div.csl-indent {
     <a class="dropdown-item" href="./deepssf_habitat_explorer.html">
  <span class="dropdown-text">Habitat Selection Explorer</span></a>
   </li>  
+        <li>
+    <a class="dropdown-item" href="./deepssf_piggies_train_landcover_movement-kernel.html">
+ <span class="dropdown-text">Re-colonisation Scenarios - Model Fitting</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./deepssf_piggies_predict_scenarios.html">
+ <span class="dropdown-text">Re-colonisation Scenarios - Simulations</span></a>
+  </li>  
     </ul>
   </li>
 </ul>
@@ -358,7 +366,7 @@ div.csl-indent {
     <div>
     <div class="quarto-title-meta-heading">Published</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">November 24, 2026</p>
+      <p class="date">December 14, 2026</p>
     </div>
   </div>
   
@@ -2309,8 +2317,15 @@ max_gust_10min_kmh         0.24               1.00</code></pre>
 <details class="code-fold">
 <summary>Show code</summary>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb150"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb150-1"><a href="#cb150-1"></a>s2 <span class="ot">&lt;-</span> <span class="fu">rast</span>(<span class="st">"mapping/feral_pig_aoi_S2_median_full_2025-09-12_to_2026-06-23.tif"</span>)</span>
-<span id="cb150-2"><a href="#cb150-2"></a><span class="co"># plot(s2)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb150-2"><a href="#cb150-2"></a><span class="fu">plot</span>(s2)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="data_preparation_east_alligator_files/figure-html/unnamed-chunk-37-1.png" class="img-fluid figure-img"></p>
+</figure>
+</div>
+</div>
 </div>
 </section>
 <section id="ndvi-ndwi-and-ndmi-data" class="level2">
@@ -2485,8 +2500,14 @@ Projected CRS: GDA94 / MGA zone 53</code></pre>
 </div>
 <details class="code-fold">
 <summary>Show code</summary>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb164"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb164-1"><a href="#cb164-1"></a><span class="co"># Import shapefile of landcover data using terra</span></span>
-<span id="cb164-2"><a href="#cb164-2"></a><span class="co"># landcover &lt;- vect("mapping/VegTypes_CDU2025.shp")</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb164"><pre class="sourceCode numberSource r number-lines code-with-copy"><code class="sourceCode r"><span id="cb164-1"><a href="#cb164-1"></a><span class="co"># plot(landcover["Veg_class"])</span></span>
+<span id="cb164-2"><a href="#cb164-2"></a></span>
+<span id="cb164-3"><a href="#cb164-3"></a>landcover_bbox <span class="ot">&lt;-</span> sf<span class="sc">::</span><span class="fu">st_bbox</span>(landcover) <span class="sc">%&gt;%</span> </span>
+<span id="cb164-4"><a href="#cb164-4"></a>  <span class="fu">st_as_sfc</span>() <span class="sc">%&gt;%</span> </span>
+<span id="cb164-5"><a href="#cb164-5"></a>  <span class="fu">st_transform</span>(<span class="at">crs =</span> <span class="dv">3112</span>) </span>
+<span id="cb164-6"><a href="#cb164-6"></a></span>
+<span id="cb164-7"><a href="#cb164-7"></a><span class="co"># Import shapefile of landcover data using terra</span></span>
+<span id="cb164-8"><a href="#cb164-8"></a><span class="co"># landcover &lt;- vect("mapping/VegTypes_CDU2025.shp")</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </details>
 </div>
 <section id="crop-the-landcover-data" class="level3">
@@ -4519,7 +4540,7 @@ loaded via a namespace (and not attached):
 <span id="cb202-1059"><a href="#cb202-1059"></a></span>
 <span id="cb202-1062"><a href="#cb202-1062"></a><span class="in">```{r}</span></span>
 <span id="cb202-1063"><a href="#cb202-1063"></a>s2 <span class="ot">&lt;-</span> <span class="fu">rast</span>(<span class="st">"mapping/feral_pig_aoi_S2_median_full_2025-09-12_to_2026-06-23.tif"</span>)</span>
-<span id="cb202-1064"><a href="#cb202-1064"></a><span class="co"># plot(s2)</span></span>
+<span id="cb202-1064"><a href="#cb202-1064"></a><span class="fu">plot</span>(s2)</span>
 <span id="cb202-1065"><a href="#cb202-1065"></a></span>
 <span id="cb202-1066"><a href="#cb202-1066"></a><span class="in">```</span></span>
 <span id="cb202-1067"><a href="#cb202-1067"></a></span>
@@ -4598,349 +4619,354 @@ loaded via a namespace (and not attached):
 <span id="cb202-1150"><a href="#cb202-1150"></a><span class="co"># Import shapefile of landcover data using sf</span></span>
 <span id="cb202-1151"><a href="#cb202-1151"></a>landcover <span class="ot">&lt;-</span> <span class="fu">st_read</span>(<span class="st">"mapping/VegTypes_CDU2025.shp"</span>)</span>
 <span id="cb202-1152"><a href="#cb202-1152"></a>landcover</span>
-<span id="cb202-1153"><a href="#cb202-1153"></a></span>
-<span id="cb202-1154"><a href="#cb202-1154"></a><span class="co"># Import shapefile of landcover data using terra</span></span>
-<span id="cb202-1155"><a href="#cb202-1155"></a><span class="co"># landcover &lt;- vect("mapping/VegTypes_CDU2025.shp")</span></span>
-<span id="cb202-1156"><a href="#cb202-1156"></a></span>
-<span id="cb202-1157"><a href="#cb202-1157"></a><span class="in">```</span></span>
+<span id="cb202-1153"><a href="#cb202-1153"></a><span class="co"># plot(landcover["Veg_class"])</span></span>
+<span id="cb202-1154"><a href="#cb202-1154"></a></span>
+<span id="cb202-1155"><a href="#cb202-1155"></a>landcover_bbox <span class="ot">&lt;-</span> sf<span class="sc">::</span><span class="fu">st_bbox</span>(landcover) <span class="sc">%&gt;%</span> </span>
+<span id="cb202-1156"><a href="#cb202-1156"></a>  <span class="fu">st_as_sfc</span>() <span class="sc">%&gt;%</span> </span>
+<span id="cb202-1157"><a href="#cb202-1157"></a>  <span class="fu">st_transform</span>(<span class="at">crs =</span> <span class="dv">3112</span>) </span>
 <span id="cb202-1158"><a href="#cb202-1158"></a></span>
-<span id="cb202-1159"><a href="#cb202-1159"></a><span class="fu">### Crop the landcover data</span></span>
-<span id="cb202-1160"><a href="#cb202-1160"></a></span>
-<span id="cb202-1163"><a href="#cb202-1163"></a><span class="in">```{r}</span></span>
-<span id="cb202-1164"><a href="#cb202-1164"></a>landcover_cropped <span class="ot">&lt;-</span> landcover <span class="sc">%&gt;%</span> </span>
-<span id="cb202-1165"><a href="#cb202-1165"></a>  <span class="fu">st_transform</span>(<span class="at">crs =</span> <span class="dv">3112</span>) <span class="sc">%&gt;%</span> </span>
-<span id="cb202-1166"><a href="#cb202-1166"></a>  <span class="fu">st_crop</span>(pig_aoi) </span>
-<span id="cb202-1167"><a href="#cb202-1167"></a></span>
-<span id="cb202-1168"><a href="#cb202-1168"></a><span class="in">```</span></span>
-<span id="cb202-1169"><a href="#cb202-1169"></a></span>
-<span id="cb202-1170"><a href="#cb202-1170"></a><span class="fu">### Plot the landcover data</span></span>
-<span id="cb202-1171"><a href="#cb202-1171"></a></span>
-<span id="cb202-1174"><a href="#cb202-1174"></a><span class="in">```{r}</span></span>
-<span id="cb202-1175"><a href="#cb202-1175"></a><span class="fu">ggplot</span>() <span class="sc">+</span></span>
-<span id="cb202-1176"><a href="#cb202-1176"></a>  <span class="fu">geom_sf</span>(<span class="at">data =</span> landcover_cropped, <span class="fu">aes</span>(<span class="at">fill =</span> Veg_class), <span class="at">colour =</span> <span class="cn">NA</span>) <span class="sc">+</span> </span>
-<span id="cb202-1177"><a href="#cb202-1177"></a>  <span class="fu">geom_sf</span>(<span class="at">data =</span> pig_all_steps_sf, <span class="fu">aes</span>(<span class="at">colour =</span> season),</span>
-<span id="cb202-1178"><a href="#cb202-1178"></a>          <span class="at">size =</span> <span class="fl">0.1</span>) <span class="sc">+</span> <span class="co">#aes(colour = name), colour = "black", , alpha = 0.1</span></span>
-<span id="cb202-1179"><a href="#cb202-1179"></a>  <span class="fu">coord_sf</span>() <span class="sc">+</span></span>
-<span id="cb202-1180"><a href="#cb202-1180"></a>  <span class="fu">scale_fill_viridis_d</span>(<span class="st">"Vegetation Class"</span>) <span class="sc">+</span> <span class="co">#option = "H"</span></span>
-<span id="cb202-1181"><a href="#cb202-1181"></a>  <span class="fu">scale_colour_manual</span>(</span>
-<span id="cb202-1182"><a href="#cb202-1182"></a>    <span class="st">"Season"</span>,</span>
-<span id="cb202-1183"><a href="#cb202-1183"></a>    <span class="at">values =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"skyblue"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"orange"</span>),</span>
-<span id="cb202-1184"><a href="#cb202-1184"></a>    <span class="at">labels =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"Wet season"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"Dry season"</span>)) <span class="sc">+</span></span>
-<span id="cb202-1185"><a href="#cb202-1185"></a>  <span class="fu">theme_bw</span>() <span class="sc">+</span> </span>
-<span id="cb202-1186"><a href="#cb202-1186"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"right"</span>) </span>
-<span id="cb202-1187"><a href="#cb202-1187"></a></span>
-<span id="cb202-1188"><a href="#cb202-1188"></a><span class="fu">ggsave</span>(<span class="st">"outputs/east_alligator_landcover.png"</span>,</span>
-<span id="cb202-1189"><a href="#cb202-1189"></a>       <span class="at">width =</span> <span class="dv">260</span>, <span class="at">height =</span> <span class="dv">150</span>, <span class="at">units =</span> <span class="st">"mm"</span>, <span class="at">scale =</span> <span class="fl">1.1</span>, <span class="at">dpi =</span> <span class="dv">600</span>)</span>
-<span id="cb202-1190"><a href="#cb202-1190"></a></span>
-<span id="cb202-1191"><a href="#cb202-1191"></a><span class="in">```</span></span>
+<span id="cb202-1159"><a href="#cb202-1159"></a><span class="co"># Import shapefile of landcover data using terra</span></span>
+<span id="cb202-1160"><a href="#cb202-1160"></a><span class="co"># landcover &lt;- vect("mapping/VegTypes_CDU2025.shp")</span></span>
+<span id="cb202-1161"><a href="#cb202-1161"></a></span>
+<span id="cb202-1162"><a href="#cb202-1162"></a><span class="in">```</span></span>
+<span id="cb202-1163"><a href="#cb202-1163"></a></span>
+<span id="cb202-1164"><a href="#cb202-1164"></a><span class="fu">### Crop the landcover data</span></span>
+<span id="cb202-1165"><a href="#cb202-1165"></a></span>
+<span id="cb202-1168"><a href="#cb202-1168"></a><span class="in">```{r}</span></span>
+<span id="cb202-1169"><a href="#cb202-1169"></a>landcover_cropped <span class="ot">&lt;-</span> landcover <span class="sc">%&gt;%</span> </span>
+<span id="cb202-1170"><a href="#cb202-1170"></a>  <span class="fu">st_transform</span>(<span class="at">crs =</span> <span class="dv">3112</span>) <span class="sc">%&gt;%</span> </span>
+<span id="cb202-1171"><a href="#cb202-1171"></a>  <span class="fu">st_crop</span>(pig_aoi) </span>
+<span id="cb202-1172"><a href="#cb202-1172"></a></span>
+<span id="cb202-1173"><a href="#cb202-1173"></a><span class="in">```</span></span>
+<span id="cb202-1174"><a href="#cb202-1174"></a></span>
+<span id="cb202-1175"><a href="#cb202-1175"></a><span class="fu">### Plot the landcover data</span></span>
+<span id="cb202-1176"><a href="#cb202-1176"></a></span>
+<span id="cb202-1179"><a href="#cb202-1179"></a><span class="in">```{r}</span></span>
+<span id="cb202-1180"><a href="#cb202-1180"></a><span class="fu">ggplot</span>() <span class="sc">+</span></span>
+<span id="cb202-1181"><a href="#cb202-1181"></a>  <span class="fu">geom_sf</span>(<span class="at">data =</span> landcover_cropped, <span class="fu">aes</span>(<span class="at">fill =</span> Veg_class), <span class="at">colour =</span> <span class="cn">NA</span>) <span class="sc">+</span> </span>
+<span id="cb202-1182"><a href="#cb202-1182"></a>  <span class="fu">geom_sf</span>(<span class="at">data =</span> pig_all_steps_sf, <span class="fu">aes</span>(<span class="at">colour =</span> season),</span>
+<span id="cb202-1183"><a href="#cb202-1183"></a>          <span class="at">size =</span> <span class="fl">0.1</span>) <span class="sc">+</span> <span class="co">#aes(colour = name), colour = "black", , alpha = 0.1</span></span>
+<span id="cb202-1184"><a href="#cb202-1184"></a>  <span class="fu">coord_sf</span>() <span class="sc">+</span></span>
+<span id="cb202-1185"><a href="#cb202-1185"></a>  <span class="fu">scale_fill_viridis_d</span>(<span class="st">"Vegetation Class"</span>) <span class="sc">+</span> <span class="co">#option = "H"</span></span>
+<span id="cb202-1186"><a href="#cb202-1186"></a>  <span class="fu">scale_colour_manual</span>(</span>
+<span id="cb202-1187"><a href="#cb202-1187"></a>    <span class="st">"Season"</span>,</span>
+<span id="cb202-1188"><a href="#cb202-1188"></a>    <span class="at">values =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"skyblue"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"orange"</span>),</span>
+<span id="cb202-1189"><a href="#cb202-1189"></a>    <span class="at">labels =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"Wet season"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"Dry season"</span>)) <span class="sc">+</span></span>
+<span id="cb202-1190"><a href="#cb202-1190"></a>  <span class="fu">theme_bw</span>() <span class="sc">+</span> </span>
+<span id="cb202-1191"><a href="#cb202-1191"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"right"</span>) </span>
 <span id="cb202-1192"><a href="#cb202-1192"></a></span>
-<span id="cb202-1193"><a href="#cb202-1193"></a><span class="fu">### How many landcover types are there?</span></span>
-<span id="cb202-1194"><a href="#cb202-1194"></a></span>
-<span id="cb202-1197"><a href="#cb202-1197"></a><span class="in">```{r}</span></span>
-<span id="cb202-1198"><a href="#cb202-1198"></a><span class="fu">unique</span>(landcover_cropped<span class="sc">$</span>Veg_class)</span>
-<span id="cb202-1199"><a href="#cb202-1199"></a><span class="fu">length</span>(<span class="fu">unique</span>(landcover_cropped<span class="sc">$</span>Veg_class))</span>
-<span id="cb202-1200"><a href="#cb202-1200"></a></span>
-<span id="cb202-1201"><a href="#cb202-1201"></a><span class="in">```</span></span>
-<span id="cb202-1202"><a href="#cb202-1202"></a></span>
-<span id="cb202-1203"><a href="#cb202-1203"></a><span class="fu">### Create landcover raster layers for each landcover type</span></span>
-<span id="cb202-1204"><a href="#cb202-1204"></a></span>
-<span id="cb202-1205"><a href="#cb202-1205"></a>One binary (0/1) layer per vegetation class, on the same grid as the Sentinel-2 exports so that all of the covariates stack without any resampling.</span>
-<span id="cb202-1206"><a href="#cb202-1206"></a></span>
-<span id="cb202-1209"><a href="#cb202-1209"></a><span class="in">```{r}</span></span>
-<span id="cb202-1210"><a href="#cb202-1210"></a><span class="co"># Use the ndvi layer as the template grid (20 m, EPSG:3112) so the</span></span>
-<span id="cb202-1211"><a href="#cb202-1211"></a><span class="co"># landcover layers line up cell-for-cell with the remotely sensed covariates</span></span>
-<span id="cb202-1212"><a href="#cb202-1212"></a>lc_template <span class="ot">&lt;-</span> <span class="fu">deepcopy</span>(ndvi)</span>
-<span id="cb202-1213"><a href="#cb202-1213"></a>lc_template[] <span class="ot">&lt;-</span> <span class="cn">NA</span> <span class="co"># keep the geometry, drop the values</span></span>
-<span id="cb202-1214"><a href="#cb202-1214"></a></span>
-<span id="cb202-1215"><a href="#cb202-1215"></a><span class="co"># Rasterise the polygons; a character field gives a categorical raster, where</span></span>
-<span id="cb202-1216"><a href="#cb202-1216"></a><span class="co"># the levels table maps the integer cell values back to the class names</span></span>
-<span id="cb202-1217"><a href="#cb202-1217"></a>landcover_rast <span class="ot">&lt;-</span> <span class="fu">rasterize</span>(<span class="fu">vect</span>(landcover_cropped), lc_template,</span>
-<span id="cb202-1218"><a href="#cb202-1218"></a>                            <span class="at">field =</span> <span class="st">"Veg_class"</span>)</span>
-<span id="cb202-1219"><a href="#cb202-1219"></a><span class="fu">plot</span>(landcover_rast)</span>
-<span id="cb202-1220"><a href="#cb202-1220"></a>lc_levels <span class="ot">&lt;-</span> <span class="fu">levels</span>(landcover_rast)[[<span class="dv">1</span>]]</span>
-<span id="cb202-1221"><a href="#cb202-1221"></a></span>
-<span id="cb202-1222"><a href="#cb202-1222"></a><span class="in">```</span></span>
-<span id="cb202-1223"><a href="#cb202-1223"></a></span>
-<span id="cb202-1224"><a href="#cb202-1224"></a><span class="fu">### What frequency do they occur in the data?</span></span>
-<span id="cb202-1225"><a href="#cb202-1225"></a></span>
-<span id="cb202-1228"><a href="#cb202-1228"></a><span class="in">```{r}</span></span>
-<span id="cb202-1229"><a href="#cb202-1229"></a>landcover_vals <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">extract</span>(landcover_rast, <span class="fu">matrix</span>(<span class="fu">c</span>(pig_all_steps<span class="sc">$</span>x2_, pig_all_steps<span class="sc">$</span>y2_), <span class="at">ncol =</span> <span class="dv">2</span>))</span>
-<span id="cb202-1230"><a href="#cb202-1230"></a>pig_all_steps_covs <span class="ot">&lt;-</span> <span class="fu">bind_cols</span>(pig_all_steps, landcover_vals) </span>
-<span id="cb202-1231"><a href="#cb202-1231"></a></span>
-<span id="cb202-1232"><a href="#cb202-1232"></a><span class="co"># pig_all_steps_covs %&gt;% </span></span>
-<span id="cb202-1233"><a href="#cb202-1233"></a><span class="co">#   ggplot() +</span></span>
-<span id="cb202-1234"><a href="#cb202-1234"></a><span class="co">#   geom_bar(aes(y = Veg_class, fill = season),</span></span>
-<span id="cb202-1235"><a href="#cb202-1235"></a><span class="co">#            colour = "black",</span></span>
-<span id="cb202-1236"><a href="#cb202-1236"></a><span class="co">#            position = "dodge") +</span></span>
-<span id="cb202-1237"><a href="#cb202-1237"></a><span class="co">#   scale_fill_manual(</span></span>
-<span id="cb202-1238"><a href="#cb202-1238"></a><span class="co">#     "Season",</span></span>
-<span id="cb202-1239"><a href="#cb202-1239"></a><span class="co">#     values = c("wet" = "skyblue", "dry" = "orange"),</span></span>
-<span id="cb202-1240"><a href="#cb202-1240"></a><span class="co">#     labels = c("wet" = "Wet season", "dry" = "Dry season")) +</span></span>
-<span id="cb202-1241"><a href="#cb202-1241"></a><span class="co">#   scale_y_discrete("Vegetation Class") +</span></span>
-<span id="cb202-1242"><a href="#cb202-1242"></a><span class="co">#   scale_x_continuous("Pig GPS locations") +</span></span>
-<span id="cb202-1243"><a href="#cb202-1243"></a><span class="co">#   theme_bw() +</span></span>
-<span id="cb202-1244"><a href="#cb202-1244"></a><span class="co">#   theme(legend.position = "none")</span></span>
-<span id="cb202-1245"><a href="#cb202-1245"></a></span>
-<span id="cb202-1246"><a href="#cb202-1246"></a>pig_all_steps_covs <span class="sc">%&gt;%</span></span>
-<span id="cb202-1247"><a href="#cb202-1247"></a>  <span class="fu">count</span>(Veg_class, season) <span class="sc">%&gt;%</span></span>
-<span id="cb202-1248"><a href="#cb202-1248"></a>  <span class="fu">group_by</span>(season) <span class="sc">%&gt;%</span></span>
-<span id="cb202-1249"><a href="#cb202-1249"></a>  <span class="fu">mutate</span>(<span class="at">prop =</span> n <span class="sc">/</span> <span class="fu">sum</span>(n)) <span class="sc">%&gt;%</span></span>
-<span id="cb202-1250"><a href="#cb202-1250"></a>  <span class="fu">ungroup</span>() <span class="sc">%&gt;%</span></span>
-<span id="cb202-1251"><a href="#cb202-1251"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">y =</span> Veg_class, <span class="at">x =</span> prop, <span class="at">fill =</span> season)) <span class="sc">+</span></span>
-<span id="cb202-1252"><a href="#cb202-1252"></a>  <span class="fu">geom_col</span>(<span class="at">position =</span> <span class="fu">position_dodge</span>(<span class="at">width =</span> <span class="fl">0.8</span>), <span class="at">width =</span> <span class="fl">0.7</span>,</span>
-<span id="cb202-1253"><a href="#cb202-1253"></a>           <span class="at">colour =</span> <span class="st">"black"</span>) <span class="sc">+</span></span>
-<span id="cb202-1254"><a href="#cb202-1254"></a>  <span class="fu">scale_fill_manual</span>(</span>
-<span id="cb202-1255"><a href="#cb202-1255"></a>    <span class="st">"Season"</span>,</span>
-<span id="cb202-1256"><a href="#cb202-1256"></a>    <span class="at">values =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"skyblue"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"orange"</span>),</span>
-<span id="cb202-1257"><a href="#cb202-1257"></a>    <span class="at">labels =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"Wet season"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"Dry season"</span>)) <span class="sc">+</span></span>
-<span id="cb202-1258"><a href="#cb202-1258"></a>  <span class="fu">scale_y_discrete</span>(<span class="st">"Vegetation Class"</span>) <span class="sc">+</span></span>
-<span id="cb202-1259"><a href="#cb202-1259"></a>  <span class="fu">scale_x_continuous</span>(<span class="st">"Proportion of season's locations"</span>, <span class="at">labels =</span> scales<span class="sc">::</span>percent) <span class="sc">+</span></span>
-<span id="cb202-1260"><a href="#cb202-1260"></a>  <span class="fu">theme_bw</span>() <span class="sc">+</span></span>
-<span id="cb202-1261"><a href="#cb202-1261"></a>  <span class="fu">theme</span>(</span>
-<span id="cb202-1262"><a href="#cb202-1262"></a>    <span class="at">legend.position =</span> <span class="st">"inside"</span>,</span>
-<span id="cb202-1263"><a href="#cb202-1263"></a>    <span class="at">legend.position.inside =</span> <span class="fu">c</span>(<span class="fl">0.95</span>, <span class="fl">0.95</span>),</span>
-<span id="cb202-1264"><a href="#cb202-1264"></a>    <span class="at">legend.justification =</span> <span class="fu">c</span>(<span class="st">"right"</span>, <span class="st">"top"</span>),</span>
-<span id="cb202-1265"><a href="#cb202-1265"></a>    <span class="at">legend.background =</span> <span class="fu">element_rect</span>(<span class="at">fill =</span> <span class="fu">alpha</span>(<span class="st">"white"</span>, <span class="fl">0.7</span>), <span class="at">colour =</span> <span class="cn">NA</span>)</span>
-<span id="cb202-1266"><a href="#cb202-1266"></a>  )</span>
-<span id="cb202-1267"><a href="#cb202-1267"></a></span>
-<span id="cb202-1268"><a href="#cb202-1268"></a><span class="fu">ggsave</span>(<span class="st">"outputs/east_alligator_habitat_use_seasonal.png"</span>,</span>
-<span id="cb202-1269"><a href="#cb202-1269"></a>       <span class="at">width =</span> <span class="dv">260</span>, <span class="at">height =</span> <span class="dv">150</span>, <span class="at">units =</span> <span class="st">"mm"</span>, <span class="at">scale =</span> <span class="fl">0.75</span>, <span class="at">dpi =</span> <span class="dv">1000</span>)</span>
-<span id="cb202-1270"><a href="#cb202-1270"></a></span>
-<span id="cb202-1271"><a href="#cb202-1271"></a><span class="in">```</span></span>
+<span id="cb202-1193"><a href="#cb202-1193"></a><span class="fu">ggsave</span>(<span class="st">"outputs/east_alligator_landcover.png"</span>,</span>
+<span id="cb202-1194"><a href="#cb202-1194"></a>       <span class="at">width =</span> <span class="dv">260</span>, <span class="at">height =</span> <span class="dv">150</span>, <span class="at">units =</span> <span class="st">"mm"</span>, <span class="at">scale =</span> <span class="fl">1.1</span>, <span class="at">dpi =</span> <span class="dv">600</span>)</span>
+<span id="cb202-1195"><a href="#cb202-1195"></a></span>
+<span id="cb202-1196"><a href="#cb202-1196"></a><span class="in">```</span></span>
+<span id="cb202-1197"><a href="#cb202-1197"></a></span>
+<span id="cb202-1198"><a href="#cb202-1198"></a><span class="fu">### How many landcover types are there?</span></span>
+<span id="cb202-1199"><a href="#cb202-1199"></a></span>
+<span id="cb202-1202"><a href="#cb202-1202"></a><span class="in">```{r}</span></span>
+<span id="cb202-1203"><a href="#cb202-1203"></a><span class="fu">unique</span>(landcover_cropped<span class="sc">$</span>Veg_class)</span>
+<span id="cb202-1204"><a href="#cb202-1204"></a><span class="fu">length</span>(<span class="fu">unique</span>(landcover_cropped<span class="sc">$</span>Veg_class))</span>
+<span id="cb202-1205"><a href="#cb202-1205"></a></span>
+<span id="cb202-1206"><a href="#cb202-1206"></a><span class="in">```</span></span>
+<span id="cb202-1207"><a href="#cb202-1207"></a></span>
+<span id="cb202-1208"><a href="#cb202-1208"></a><span class="fu">### Create landcover raster layers for each landcover type</span></span>
+<span id="cb202-1209"><a href="#cb202-1209"></a></span>
+<span id="cb202-1210"><a href="#cb202-1210"></a>One binary (0/1) layer per vegetation class, on the same grid as the Sentinel-2 exports so that all of the covariates stack without any resampling.</span>
+<span id="cb202-1211"><a href="#cb202-1211"></a></span>
+<span id="cb202-1214"><a href="#cb202-1214"></a><span class="in">```{r}</span></span>
+<span id="cb202-1215"><a href="#cb202-1215"></a><span class="co"># Use the ndvi layer as the template grid (20 m, EPSG:3112) so the</span></span>
+<span id="cb202-1216"><a href="#cb202-1216"></a><span class="co"># landcover layers line up cell-for-cell with the remotely sensed covariates</span></span>
+<span id="cb202-1217"><a href="#cb202-1217"></a>lc_template <span class="ot">&lt;-</span> <span class="fu">deepcopy</span>(ndvi)</span>
+<span id="cb202-1218"><a href="#cb202-1218"></a>lc_template[] <span class="ot">&lt;-</span> <span class="cn">NA</span> <span class="co"># keep the geometry, drop the values</span></span>
+<span id="cb202-1219"><a href="#cb202-1219"></a></span>
+<span id="cb202-1220"><a href="#cb202-1220"></a><span class="co"># Rasterise the polygons; a character field gives a categorical raster, where</span></span>
+<span id="cb202-1221"><a href="#cb202-1221"></a><span class="co"># the levels table maps the integer cell values back to the class names</span></span>
+<span id="cb202-1222"><a href="#cb202-1222"></a>landcover_rast <span class="ot">&lt;-</span> <span class="fu">rasterize</span>(<span class="fu">vect</span>(landcover_cropped), lc_template,</span>
+<span id="cb202-1223"><a href="#cb202-1223"></a>                            <span class="at">field =</span> <span class="st">"Veg_class"</span>)</span>
+<span id="cb202-1224"><a href="#cb202-1224"></a><span class="fu">plot</span>(landcover_rast)</span>
+<span id="cb202-1225"><a href="#cb202-1225"></a>lc_levels <span class="ot">&lt;-</span> <span class="fu">levels</span>(landcover_rast)[[<span class="dv">1</span>]]</span>
+<span id="cb202-1226"><a href="#cb202-1226"></a></span>
+<span id="cb202-1227"><a href="#cb202-1227"></a><span class="in">```</span></span>
+<span id="cb202-1228"><a href="#cb202-1228"></a></span>
+<span id="cb202-1229"><a href="#cb202-1229"></a><span class="fu">### What frequency do they occur in the data?</span></span>
+<span id="cb202-1230"><a href="#cb202-1230"></a></span>
+<span id="cb202-1233"><a href="#cb202-1233"></a><span class="in">```{r}</span></span>
+<span id="cb202-1234"><a href="#cb202-1234"></a>landcover_vals <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">extract</span>(landcover_rast, <span class="fu">matrix</span>(<span class="fu">c</span>(pig_all_steps<span class="sc">$</span>x2_, pig_all_steps<span class="sc">$</span>y2_), <span class="at">ncol =</span> <span class="dv">2</span>))</span>
+<span id="cb202-1235"><a href="#cb202-1235"></a>pig_all_steps_covs <span class="ot">&lt;-</span> <span class="fu">bind_cols</span>(pig_all_steps, landcover_vals) </span>
+<span id="cb202-1236"><a href="#cb202-1236"></a></span>
+<span id="cb202-1237"><a href="#cb202-1237"></a><span class="co"># pig_all_steps_covs %&gt;% </span></span>
+<span id="cb202-1238"><a href="#cb202-1238"></a><span class="co">#   ggplot() +</span></span>
+<span id="cb202-1239"><a href="#cb202-1239"></a><span class="co">#   geom_bar(aes(y = Veg_class, fill = season),</span></span>
+<span id="cb202-1240"><a href="#cb202-1240"></a><span class="co">#            colour = "black",</span></span>
+<span id="cb202-1241"><a href="#cb202-1241"></a><span class="co">#            position = "dodge") +</span></span>
+<span id="cb202-1242"><a href="#cb202-1242"></a><span class="co">#   scale_fill_manual(</span></span>
+<span id="cb202-1243"><a href="#cb202-1243"></a><span class="co">#     "Season",</span></span>
+<span id="cb202-1244"><a href="#cb202-1244"></a><span class="co">#     values = c("wet" = "skyblue", "dry" = "orange"),</span></span>
+<span id="cb202-1245"><a href="#cb202-1245"></a><span class="co">#     labels = c("wet" = "Wet season", "dry" = "Dry season")) +</span></span>
+<span id="cb202-1246"><a href="#cb202-1246"></a><span class="co">#   scale_y_discrete("Vegetation Class") +</span></span>
+<span id="cb202-1247"><a href="#cb202-1247"></a><span class="co">#   scale_x_continuous("Pig GPS locations") +</span></span>
+<span id="cb202-1248"><a href="#cb202-1248"></a><span class="co">#   theme_bw() +</span></span>
+<span id="cb202-1249"><a href="#cb202-1249"></a><span class="co">#   theme(legend.position = "none")</span></span>
+<span id="cb202-1250"><a href="#cb202-1250"></a></span>
+<span id="cb202-1251"><a href="#cb202-1251"></a>pig_all_steps_covs <span class="sc">%&gt;%</span></span>
+<span id="cb202-1252"><a href="#cb202-1252"></a>  <span class="fu">count</span>(Veg_class, season) <span class="sc">%&gt;%</span></span>
+<span id="cb202-1253"><a href="#cb202-1253"></a>  <span class="fu">group_by</span>(season) <span class="sc">%&gt;%</span></span>
+<span id="cb202-1254"><a href="#cb202-1254"></a>  <span class="fu">mutate</span>(<span class="at">prop =</span> n <span class="sc">/</span> <span class="fu">sum</span>(n)) <span class="sc">%&gt;%</span></span>
+<span id="cb202-1255"><a href="#cb202-1255"></a>  <span class="fu">ungroup</span>() <span class="sc">%&gt;%</span></span>
+<span id="cb202-1256"><a href="#cb202-1256"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">y =</span> Veg_class, <span class="at">x =</span> prop, <span class="at">fill =</span> season)) <span class="sc">+</span></span>
+<span id="cb202-1257"><a href="#cb202-1257"></a>  <span class="fu">geom_col</span>(<span class="at">position =</span> <span class="fu">position_dodge</span>(<span class="at">width =</span> <span class="fl">0.8</span>), <span class="at">width =</span> <span class="fl">0.7</span>,</span>
+<span id="cb202-1258"><a href="#cb202-1258"></a>           <span class="at">colour =</span> <span class="st">"black"</span>) <span class="sc">+</span></span>
+<span id="cb202-1259"><a href="#cb202-1259"></a>  <span class="fu">scale_fill_manual</span>(</span>
+<span id="cb202-1260"><a href="#cb202-1260"></a>    <span class="st">"Season"</span>,</span>
+<span id="cb202-1261"><a href="#cb202-1261"></a>    <span class="at">values =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"skyblue"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"orange"</span>),</span>
+<span id="cb202-1262"><a href="#cb202-1262"></a>    <span class="at">labels =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"Wet season"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"Dry season"</span>)) <span class="sc">+</span></span>
+<span id="cb202-1263"><a href="#cb202-1263"></a>  <span class="fu">scale_y_discrete</span>(<span class="st">"Vegetation Class"</span>) <span class="sc">+</span></span>
+<span id="cb202-1264"><a href="#cb202-1264"></a>  <span class="fu">scale_x_continuous</span>(<span class="st">"Proportion of season's locations"</span>, <span class="at">labels =</span> scales<span class="sc">::</span>percent) <span class="sc">+</span></span>
+<span id="cb202-1265"><a href="#cb202-1265"></a>  <span class="fu">theme_bw</span>() <span class="sc">+</span></span>
+<span id="cb202-1266"><a href="#cb202-1266"></a>  <span class="fu">theme</span>(</span>
+<span id="cb202-1267"><a href="#cb202-1267"></a>    <span class="at">legend.position =</span> <span class="st">"inside"</span>,</span>
+<span id="cb202-1268"><a href="#cb202-1268"></a>    <span class="at">legend.position.inside =</span> <span class="fu">c</span>(<span class="fl">0.95</span>, <span class="fl">0.95</span>),</span>
+<span id="cb202-1269"><a href="#cb202-1269"></a>    <span class="at">legend.justification =</span> <span class="fu">c</span>(<span class="st">"right"</span>, <span class="st">"top"</span>),</span>
+<span id="cb202-1270"><a href="#cb202-1270"></a>    <span class="at">legend.background =</span> <span class="fu">element_rect</span>(<span class="at">fill =</span> <span class="fu">alpha</span>(<span class="st">"white"</span>, <span class="fl">0.7</span>), <span class="at">colour =</span> <span class="cn">NA</span>)</span>
+<span id="cb202-1271"><a href="#cb202-1271"></a>  )</span>
 <span id="cb202-1272"><a href="#cb202-1272"></a></span>
-<span id="cb202-1273"><a href="#cb202-1273"></a><span class="fu">### Recode based on their frequency in the data</span></span>
-<span id="cb202-1274"><a href="#cb202-1274"></a></span>
-<span id="cb202-1277"><a href="#cb202-1277"></a><span class="in">```{r}</span></span>
-<span id="cb202-1278"><a href="#cb202-1278"></a>recode_df <span class="ot">&lt;-</span> <span class="fu">data.frame</span>(</span>
-<span id="cb202-1279"><a href="#cb202-1279"></a>  </span>
-<span id="cb202-1280"><a href="#cb202-1280"></a>  <span class="at">old =</span> <span class="fu">c</span>(<span class="st">"Bare Ground"</span>,</span>
-<span id="cb202-1281"><a href="#cb202-1281"></a>          <span class="st">"Wet Rainforest Springfed"</span>, </span>
-<span id="cb202-1282"><a href="#cb202-1282"></a>          <span class="st">"Water"</span>, </span>
-<span id="cb202-1283"><a href="#cb202-1283"></a>          <span class="st">"Mudflat"</span>,</span>
-<span id="cb202-1284"><a href="#cb202-1284"></a>          <span class="st">"Melaleuca Woodland"</span>, </span>
-<span id="cb202-1285"><a href="#cb202-1285"></a>          <span class="st">"Melaleuca Open Woodland"</span>,</span>
-<span id="cb202-1286"><a href="#cb202-1286"></a>          <span class="st">"Melaleuca Open Forest"</span>, </span>
-<span id="cb202-1287"><a href="#cb202-1287"></a>          <span class="st">"Melaleuca Closed Forest"</span>,</span>
-<span id="cb202-1288"><a href="#cb202-1288"></a>          <span class="st">"Mangrove"</span>, </span>
-<span id="cb202-1289"><a href="#cb202-1289"></a>          <span class="st">"Grassland"</span>,</span>
-<span id="cb202-1290"><a href="#cb202-1290"></a>          <span class="st">"Floodplain Sedgeland"</span>,</span>
-<span id="cb202-1291"><a href="#cb202-1291"></a>          <span class="st">"Eucalypt Woodland"</span>, </span>
-<span id="cb202-1292"><a href="#cb202-1292"></a>          <span class="st">"Eucalypt Open Woodland"</span>,</span>
-<span id="cb202-1293"><a href="#cb202-1293"></a>          <span class="st">"Eucalypt Open Forest"</span>, </span>
-<span id="cb202-1294"><a href="#cb202-1294"></a>          <span class="st">"Eucalypt Closed Forest"</span>,</span>
-<span id="cb202-1295"><a href="#cb202-1295"></a>          <span class="st">"Dry Rainforest"</span>,</span>
-<span id="cb202-1296"><a href="#cb202-1296"></a>          <span class="st">"Seasonally Inundated Treeless Swamp"</span>,</span>
-<span id="cb202-1297"><a href="#cb202-1297"></a>          <span class="st">"Wet Rainforest Riparian"</span>),</span>
-<span id="cb202-1298"><a href="#cb202-1298"></a>  </span>
-<span id="cb202-1299"><a href="#cb202-1299"></a>  <span class="at">new =</span> <span class="fu">c</span>(<span class="st">"Mudflat"</span>,</span>
-<span id="cb202-1300"><a href="#cb202-1300"></a>          <span class="st">"Dry Rainforest"</span>, </span>
-<span id="cb202-1301"><a href="#cb202-1301"></a>          <span class="st">"Water"</span>, </span>
-<span id="cb202-1302"><a href="#cb202-1302"></a>          <span class="st">"Mudflat"</span>,</span>
-<span id="cb202-1303"><a href="#cb202-1303"></a>          <span class="st">"Melaleuca Woodland"</span>, </span>
-<span id="cb202-1304"><a href="#cb202-1304"></a>          <span class="st">"Melaleuca Woodland"</span>,</span>
-<span id="cb202-1305"><a href="#cb202-1305"></a>          <span class="st">"Melaleuca Open Forest"</span>, </span>
-<span id="cb202-1306"><a href="#cb202-1306"></a>          <span class="st">"Melaleuca Closed Forest"</span>,</span>
-<span id="cb202-1307"><a href="#cb202-1307"></a>          <span class="st">"Mangrove"</span>, </span>
-<span id="cb202-1308"><a href="#cb202-1308"></a>          <span class="st">"Floodplain Sedgeland"</span>,</span>
-<span id="cb202-1309"><a href="#cb202-1309"></a>          <span class="st">"Floodplain Sedgeland"</span>,</span>
-<span id="cb202-1310"><a href="#cb202-1310"></a>          <span class="st">"Eucalypt Woodland"</span>, </span>
-<span id="cb202-1311"><a href="#cb202-1311"></a>          <span class="st">"Eucalypt Woodland"</span>,</span>
-<span id="cb202-1312"><a href="#cb202-1312"></a>          <span class="st">"Eucalypt Open Forest"</span>, </span>
-<span id="cb202-1313"><a href="#cb202-1313"></a>          <span class="st">"Eucalypt Open Forest"</span>,</span>
-<span id="cb202-1314"><a href="#cb202-1314"></a>          <span class="st">"Dry Rainforest"</span>,</span>
-<span id="cb202-1315"><a href="#cb202-1315"></a>          <span class="st">"Floodplain Sedgeland"</span>,</span>
-<span id="cb202-1316"><a href="#cb202-1316"></a>          <span class="st">"Dry Rainforest"</span>)</span>
-<span id="cb202-1317"><a href="#cb202-1317"></a>)</span>
-<span id="cb202-1318"><a href="#cb202-1318"></a></span>
-<span id="cb202-1319"><a href="#cb202-1319"></a><span class="in">```</span></span>
-<span id="cb202-1320"><a href="#cb202-1320"></a></span>
-<span id="cb202-1321"><a href="#cb202-1321"></a><span class="fu">### Apply recode to raster</span></span>
-<span id="cb202-1322"><a href="#cb202-1322"></a></span>
-<span id="cb202-1325"><a href="#cb202-1325"></a><span class="in">```{r}</span></span>
-<span id="cb202-1326"><a href="#cb202-1326"></a>lvls <span class="ot">&lt;-</span> <span class="fu">levels</span>(landcover_rast)[[<span class="dv">1</span>]]</span>
-<span id="cb202-1327"><a href="#cb202-1327"></a>lvls <span class="ot">&lt;-</span> <span class="fu">merge</span>(lvls, recode_df, <span class="at">by.x =</span> <span class="st">"Veg_class"</span>, <span class="at">by.y =</span> <span class="st">"old"</span>,</span>
-<span id="cb202-1328"><a href="#cb202-1328"></a>              <span class="at">all.x =</span> <span class="cn">TRUE</span>, <span class="at">sort =</span> <span class="cn">FALSE</span>)</span>
-<span id="cb202-1329"><a href="#cb202-1329"></a></span>
-<span id="cb202-1330"><a href="#cb202-1330"></a><span class="co"># check that all the old classes have been recoded to a new class</span></span>
-<span id="cb202-1331"><a href="#cb202-1331"></a>lvls<span class="sc">$</span>new[<span class="fu">is.na</span>(lvls<span class="sc">$</span>new)] <span class="ot">&lt;-</span> lvls<span class="sc">$</span>Veg_class[<span class="fu">is.na</span>(lvls<span class="sc">$</span>new)]</span>
-<span id="cb202-1332"><a href="#cb202-1332"></a></span>
-<span id="cb202-1333"><a href="#cb202-1333"></a><span class="co"># one new ID per unique merged label</span></span>
-<span id="cb202-1334"><a href="#cb202-1334"></a>new_lab <span class="ot">&lt;-</span> <span class="fu">unique</span>(lvls<span class="sc">$</span>new)</span>
-<span id="cb202-1335"><a href="#cb202-1335"></a>new_id  <span class="ot">&lt;-</span> <span class="fu">match</span>(lvls<span class="sc">$</span>new, new_lab)</span>
-<span id="cb202-1336"><a href="#cb202-1336"></a></span>
-<span id="cb202-1337"><a href="#cb202-1337"></a><span class="co"># strip the old categories, then substitute old ID -&gt; new ID</span></span>
-<span id="cb202-1338"><a href="#cb202-1338"></a>r_num <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">deepcopy</span>(landcover_rast)</span>
-<span id="cb202-1339"><a href="#cb202-1339"></a><span class="fu">levels</span>(r_num) <span class="ot">&lt;-</span> <span class="cn">NULL</span></span>
-<span id="cb202-1340"><a href="#cb202-1340"></a>landcover_rast_merged <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">classify</span>(r_num, <span class="fu">cbind</span>(lvls<span class="sc">$</span>ID, new_id))</span>
+<span id="cb202-1273"><a href="#cb202-1273"></a><span class="fu">ggsave</span>(<span class="st">"outputs/east_alligator_habitat_use_seasonal.png"</span>,</span>
+<span id="cb202-1274"><a href="#cb202-1274"></a>       <span class="at">width =</span> <span class="dv">260</span>, <span class="at">height =</span> <span class="dv">150</span>, <span class="at">units =</span> <span class="st">"mm"</span>, <span class="at">scale =</span> <span class="fl">0.75</span>, <span class="at">dpi =</span> <span class="dv">1000</span>)</span>
+<span id="cb202-1275"><a href="#cb202-1275"></a></span>
+<span id="cb202-1276"><a href="#cb202-1276"></a><span class="in">```</span></span>
+<span id="cb202-1277"><a href="#cb202-1277"></a></span>
+<span id="cb202-1278"><a href="#cb202-1278"></a><span class="fu">### Recode based on their frequency in the data</span></span>
+<span id="cb202-1279"><a href="#cb202-1279"></a></span>
+<span id="cb202-1282"><a href="#cb202-1282"></a><span class="in">```{r}</span></span>
+<span id="cb202-1283"><a href="#cb202-1283"></a>recode_df <span class="ot">&lt;-</span> <span class="fu">data.frame</span>(</span>
+<span id="cb202-1284"><a href="#cb202-1284"></a>  </span>
+<span id="cb202-1285"><a href="#cb202-1285"></a>  <span class="at">old =</span> <span class="fu">c</span>(<span class="st">"Bare Ground"</span>,</span>
+<span id="cb202-1286"><a href="#cb202-1286"></a>          <span class="st">"Wet Rainforest Springfed"</span>, </span>
+<span id="cb202-1287"><a href="#cb202-1287"></a>          <span class="st">"Water"</span>, </span>
+<span id="cb202-1288"><a href="#cb202-1288"></a>          <span class="st">"Mudflat"</span>,</span>
+<span id="cb202-1289"><a href="#cb202-1289"></a>          <span class="st">"Melaleuca Woodland"</span>, </span>
+<span id="cb202-1290"><a href="#cb202-1290"></a>          <span class="st">"Melaleuca Open Woodland"</span>,</span>
+<span id="cb202-1291"><a href="#cb202-1291"></a>          <span class="st">"Melaleuca Open Forest"</span>, </span>
+<span id="cb202-1292"><a href="#cb202-1292"></a>          <span class="st">"Melaleuca Closed Forest"</span>,</span>
+<span id="cb202-1293"><a href="#cb202-1293"></a>          <span class="st">"Mangrove"</span>, </span>
+<span id="cb202-1294"><a href="#cb202-1294"></a>          <span class="st">"Grassland"</span>,</span>
+<span id="cb202-1295"><a href="#cb202-1295"></a>          <span class="st">"Floodplain Sedgeland"</span>,</span>
+<span id="cb202-1296"><a href="#cb202-1296"></a>          <span class="st">"Eucalypt Woodland"</span>, </span>
+<span id="cb202-1297"><a href="#cb202-1297"></a>          <span class="st">"Eucalypt Open Woodland"</span>,</span>
+<span id="cb202-1298"><a href="#cb202-1298"></a>          <span class="st">"Eucalypt Open Forest"</span>, </span>
+<span id="cb202-1299"><a href="#cb202-1299"></a>          <span class="st">"Eucalypt Closed Forest"</span>,</span>
+<span id="cb202-1300"><a href="#cb202-1300"></a>          <span class="st">"Dry Rainforest"</span>,</span>
+<span id="cb202-1301"><a href="#cb202-1301"></a>          <span class="st">"Seasonally Inundated Treeless Swamp"</span>,</span>
+<span id="cb202-1302"><a href="#cb202-1302"></a>          <span class="st">"Wet Rainforest Riparian"</span>),</span>
+<span id="cb202-1303"><a href="#cb202-1303"></a>  </span>
+<span id="cb202-1304"><a href="#cb202-1304"></a>  <span class="at">new =</span> <span class="fu">c</span>(<span class="st">"Mudflat"</span>,</span>
+<span id="cb202-1305"><a href="#cb202-1305"></a>          <span class="st">"Dry Rainforest"</span>, </span>
+<span id="cb202-1306"><a href="#cb202-1306"></a>          <span class="st">"Water"</span>, </span>
+<span id="cb202-1307"><a href="#cb202-1307"></a>          <span class="st">"Mudflat"</span>,</span>
+<span id="cb202-1308"><a href="#cb202-1308"></a>          <span class="st">"Melaleuca Woodland"</span>, </span>
+<span id="cb202-1309"><a href="#cb202-1309"></a>          <span class="st">"Melaleuca Woodland"</span>,</span>
+<span id="cb202-1310"><a href="#cb202-1310"></a>          <span class="st">"Melaleuca Open Forest"</span>, </span>
+<span id="cb202-1311"><a href="#cb202-1311"></a>          <span class="st">"Melaleuca Closed Forest"</span>,</span>
+<span id="cb202-1312"><a href="#cb202-1312"></a>          <span class="st">"Mangrove"</span>, </span>
+<span id="cb202-1313"><a href="#cb202-1313"></a>          <span class="st">"Floodplain Sedgeland"</span>,</span>
+<span id="cb202-1314"><a href="#cb202-1314"></a>          <span class="st">"Floodplain Sedgeland"</span>,</span>
+<span id="cb202-1315"><a href="#cb202-1315"></a>          <span class="st">"Eucalypt Woodland"</span>, </span>
+<span id="cb202-1316"><a href="#cb202-1316"></a>          <span class="st">"Eucalypt Woodland"</span>,</span>
+<span id="cb202-1317"><a href="#cb202-1317"></a>          <span class="st">"Eucalypt Open Forest"</span>, </span>
+<span id="cb202-1318"><a href="#cb202-1318"></a>          <span class="st">"Eucalypt Open Forest"</span>,</span>
+<span id="cb202-1319"><a href="#cb202-1319"></a>          <span class="st">"Dry Rainforest"</span>,</span>
+<span id="cb202-1320"><a href="#cb202-1320"></a>          <span class="st">"Floodplain Sedgeland"</span>,</span>
+<span id="cb202-1321"><a href="#cb202-1321"></a>          <span class="st">"Dry Rainforest"</span>)</span>
+<span id="cb202-1322"><a href="#cb202-1322"></a>)</span>
+<span id="cb202-1323"><a href="#cb202-1323"></a></span>
+<span id="cb202-1324"><a href="#cb202-1324"></a><span class="in">```</span></span>
+<span id="cb202-1325"><a href="#cb202-1325"></a></span>
+<span id="cb202-1326"><a href="#cb202-1326"></a><span class="fu">### Apply recode to raster</span></span>
+<span id="cb202-1327"><a href="#cb202-1327"></a></span>
+<span id="cb202-1330"><a href="#cb202-1330"></a><span class="in">```{r}</span></span>
+<span id="cb202-1331"><a href="#cb202-1331"></a>lvls <span class="ot">&lt;-</span> <span class="fu">levels</span>(landcover_rast)[[<span class="dv">1</span>]]</span>
+<span id="cb202-1332"><a href="#cb202-1332"></a>lvls <span class="ot">&lt;-</span> <span class="fu">merge</span>(lvls, recode_df, <span class="at">by.x =</span> <span class="st">"Veg_class"</span>, <span class="at">by.y =</span> <span class="st">"old"</span>,</span>
+<span id="cb202-1333"><a href="#cb202-1333"></a>              <span class="at">all.x =</span> <span class="cn">TRUE</span>, <span class="at">sort =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb202-1334"><a href="#cb202-1334"></a></span>
+<span id="cb202-1335"><a href="#cb202-1335"></a><span class="co"># check that all the old classes have been recoded to a new class</span></span>
+<span id="cb202-1336"><a href="#cb202-1336"></a>lvls<span class="sc">$</span>new[<span class="fu">is.na</span>(lvls<span class="sc">$</span>new)] <span class="ot">&lt;-</span> lvls<span class="sc">$</span>Veg_class[<span class="fu">is.na</span>(lvls<span class="sc">$</span>new)]</span>
+<span id="cb202-1337"><a href="#cb202-1337"></a></span>
+<span id="cb202-1338"><a href="#cb202-1338"></a><span class="co"># one new ID per unique merged label</span></span>
+<span id="cb202-1339"><a href="#cb202-1339"></a>new_lab <span class="ot">&lt;-</span> <span class="fu">unique</span>(lvls<span class="sc">$</span>new)</span>
+<span id="cb202-1340"><a href="#cb202-1340"></a>new_id  <span class="ot">&lt;-</span> <span class="fu">match</span>(lvls<span class="sc">$</span>new, new_lab)</span>
 <span id="cb202-1341"><a href="#cb202-1341"></a></span>
-<span id="cb202-1342"><a href="#cb202-1342"></a><span class="co"># attach the merged labels</span></span>
-<span id="cb202-1343"><a href="#cb202-1343"></a><span class="fu">levels</span>(landcover_rast_merged) <span class="ot">&lt;-</span> <span class="fu">data.frame</span>(<span class="at">ID =</span> <span class="fu">seq_along</span>(new_lab),</span>
-<span id="cb202-1344"><a href="#cb202-1344"></a>                                            <span class="at">Veg_class =</span> new_lab)</span>
-<span id="cb202-1345"><a href="#cb202-1345"></a></span>
-<span id="cb202-1346"><a href="#cb202-1346"></a><span class="fu">freq</span>(landcover_rast_merged)   <span class="co"># each name should now appear once</span></span>
-<span id="cb202-1347"><a href="#cb202-1347"></a><span class="fu">plot</span>(landcover_rast_merged)</span>
-<span id="cb202-1348"><a href="#cb202-1348"></a></span>
-<span id="cb202-1349"><a href="#cb202-1349"></a><span class="in">```</span></span>
+<span id="cb202-1342"><a href="#cb202-1342"></a><span class="co"># strip the old categories, then substitute old ID -&gt; new ID</span></span>
+<span id="cb202-1343"><a href="#cb202-1343"></a>r_num <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">deepcopy</span>(landcover_rast)</span>
+<span id="cb202-1344"><a href="#cb202-1344"></a><span class="fu">levels</span>(r_num) <span class="ot">&lt;-</span> <span class="cn">NULL</span></span>
+<span id="cb202-1345"><a href="#cb202-1345"></a>landcover_rast_merged <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">classify</span>(r_num, <span class="fu">cbind</span>(lvls<span class="sc">$</span>ID, new_id))</span>
+<span id="cb202-1346"><a href="#cb202-1346"></a></span>
+<span id="cb202-1347"><a href="#cb202-1347"></a><span class="co"># attach the merged labels</span></span>
+<span id="cb202-1348"><a href="#cb202-1348"></a><span class="fu">levels</span>(landcover_rast_merged) <span class="ot">&lt;-</span> <span class="fu">data.frame</span>(<span class="at">ID =</span> <span class="fu">seq_along</span>(new_lab),</span>
+<span id="cb202-1349"><a href="#cb202-1349"></a>                                            <span class="at">Veg_class =</span> new_lab)</span>
 <span id="cb202-1350"><a href="#cb202-1350"></a></span>
-<span id="cb202-1351"><a href="#cb202-1351"></a><span class="fu">### Create dummy variables for each landcover type</span></span>
-<span id="cb202-1352"><a href="#cb202-1352"></a></span>
-<span id="cb202-1355"><a href="#cb202-1355"></a><span class="in">```{r}</span></span>
-<span id="cb202-1356"><a href="#cb202-1356"></a>lc_merged_levels <span class="ot">&lt;-</span> <span class="fu">levels</span>(landcover_rast_merged)[[<span class="dv">1</span>]]</span>
+<span id="cb202-1351"><a href="#cb202-1351"></a><span class="fu">freq</span>(landcover_rast_merged)   <span class="co"># each name should now appear once</span></span>
+<span id="cb202-1352"><a href="#cb202-1352"></a><span class="fu">plot</span>(landcover_rast_merged)</span>
+<span id="cb202-1353"><a href="#cb202-1353"></a></span>
+<span id="cb202-1354"><a href="#cb202-1354"></a><span class="in">```</span></span>
+<span id="cb202-1355"><a href="#cb202-1355"></a></span>
+<span id="cb202-1356"><a href="#cb202-1356"></a><span class="fu">### Create dummy variables for each landcover type</span></span>
 <span id="cb202-1357"><a href="#cb202-1357"></a></span>
-<span id="cb202-1358"><a href="#cb202-1358"></a><span class="co"># segregate() expands the categorical raster into one 0/1 layer per class</span></span>
-<span id="cb202-1359"><a href="#cb202-1359"></a>landcover_dummy <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">segregate</span>(landcover_rast_merged, <span class="at">other =</span> <span class="dv">0</span>)</span>
-<span id="cb202-1360"><a href="#cb202-1360"></a></span>
-<span id="cb202-1361"><a href="#cb202-1361"></a><span class="co"># segregate() names the layers by the integer category ID, so map them back to</span></span>
-<span id="cb202-1362"><a href="#cb202-1362"></a><span class="co"># the class names, as snake_case so they work as covariate names downstream</span></span>
-<span id="cb202-1363"><a href="#cb202-1363"></a><span class="fu">names</span>(landcover_dummy) <span class="ot">&lt;-</span> lc_merged_levels<span class="sc">$</span>Veg_class[</span>
-<span id="cb202-1364"><a href="#cb202-1364"></a>  <span class="fu">match</span>(<span class="fu">as.integer</span>(<span class="fu">names</span>(landcover_dummy)), lc_merged_levels<span class="sc">$</span>ID)] <span class="sc">%&gt;%</span></span>
-<span id="cb202-1365"><a href="#cb202-1365"></a>  <span class="fu">str_to_lower</span>() <span class="sc">%&gt;%</span></span>
-<span id="cb202-1366"><a href="#cb202-1366"></a>  <span class="fu">str_replace_all</span>(<span class="st">"[^a-z0-9]+"</span>, <span class="st">"_"</span>) <span class="sc">%&gt;%</span></span>
-<span id="cb202-1367"><a href="#cb202-1367"></a>  <span class="fu">paste0</span>(<span class="st">"veg_"</span>, .)</span>
-<span id="cb202-1368"><a href="#cb202-1368"></a></span>
-<span id="cb202-1369"><a href="#cb202-1369"></a>landcover_dummy</span>
-<span id="cb202-1370"><a href="#cb202-1370"></a></span>
-<span id="cb202-1371"><a href="#cb202-1371"></a><span class="co"># maxnl defaults to 16, so set it explicitly or the last few classes are dropped</span></span>
-<span id="cb202-1372"><a href="#cb202-1372"></a><span class="fu">plot</span>(landcover_dummy, <span class="at">col =</span> <span class="fu">c</span>(<span class="st">"grey90"</span>, <span class="st">"darkgreen"</span>), <span class="at">legend =</span> <span class="cn">FALSE</span>,</span>
-<span id="cb202-1373"><a href="#cb202-1373"></a>     <span class="at">maxnl =</span> <span class="fu">nlyr</span>(landcover_dummy), <span class="at">axes =</span> <span class="cn">FALSE</span>,</span>
-<span id="cb202-1374"><a href="#cb202-1374"></a>     <span class="at">mar =</span> <span class="fu">c</span>(<span class="fl">1.5</span>, <span class="fl">1.5</span>, <span class="dv">2</span>, <span class="fl">1.5</span>))</span>
+<span id="cb202-1360"><a href="#cb202-1360"></a><span class="in">```{r}</span></span>
+<span id="cb202-1361"><a href="#cb202-1361"></a>lc_merged_levels <span class="ot">&lt;-</span> <span class="fu">levels</span>(landcover_rast_merged)[[<span class="dv">1</span>]]</span>
+<span id="cb202-1362"><a href="#cb202-1362"></a></span>
+<span id="cb202-1363"><a href="#cb202-1363"></a><span class="co"># segregate() expands the categorical raster into one 0/1 layer per class</span></span>
+<span id="cb202-1364"><a href="#cb202-1364"></a>landcover_dummy <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">segregate</span>(landcover_rast_merged, <span class="at">other =</span> <span class="dv">0</span>)</span>
+<span id="cb202-1365"><a href="#cb202-1365"></a></span>
+<span id="cb202-1366"><a href="#cb202-1366"></a><span class="co"># segregate() names the layers by the integer category ID, so map them back to</span></span>
+<span id="cb202-1367"><a href="#cb202-1367"></a><span class="co"># the class names, as snake_case so they work as covariate names downstream</span></span>
+<span id="cb202-1368"><a href="#cb202-1368"></a><span class="fu">names</span>(landcover_dummy) <span class="ot">&lt;-</span> lc_merged_levels<span class="sc">$</span>Veg_class[</span>
+<span id="cb202-1369"><a href="#cb202-1369"></a>  <span class="fu">match</span>(<span class="fu">as.integer</span>(<span class="fu">names</span>(landcover_dummy)), lc_merged_levels<span class="sc">$</span>ID)] <span class="sc">%&gt;%</span></span>
+<span id="cb202-1370"><a href="#cb202-1370"></a>  <span class="fu">str_to_lower</span>() <span class="sc">%&gt;%</span></span>
+<span id="cb202-1371"><a href="#cb202-1371"></a>  <span class="fu">str_replace_all</span>(<span class="st">"[^a-z0-9]+"</span>, <span class="st">"_"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb202-1372"><a href="#cb202-1372"></a>  <span class="fu">paste0</span>(<span class="st">"veg_"</span>, .)</span>
+<span id="cb202-1373"><a href="#cb202-1373"></a></span>
+<span id="cb202-1374"><a href="#cb202-1374"></a>landcover_dummy</span>
 <span id="cb202-1375"><a href="#cb202-1375"></a></span>
-<span id="cb202-1376"><a href="#cb202-1376"></a><span class="in">```</span></span>
-<span id="cb202-1377"><a href="#cb202-1377"></a></span>
-<span id="cb202-1378"><a href="#cb202-1378"></a><span class="fu">### Pull out water (with the NAs)</span></span>
-<span id="cb202-1379"><a href="#cb202-1379"></a></span>
-<span id="cb202-1382"><a href="#cb202-1382"></a><span class="in">```{r}</span></span>
-<span id="cb202-1383"><a href="#cb202-1383"></a><span class="fu">plot</span>(landcover_dummy[[<span class="st">"veg_water"</span>]])</span>
-<span id="cb202-1384"><a href="#cb202-1384"></a><span class="fu">plot</span>(<span class="fu">is.na</span>(landcover_dummy[[<span class="st">"veg_water"</span>]]))</span>
-<span id="cb202-1385"><a href="#cb202-1385"></a></span>
-<span id="cb202-1386"><a href="#cb202-1386"></a>water_layer <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">subst</span>(landcover_dummy[[<span class="st">"veg_water"</span>]], <span class="cn">NA</span>, <span class="dv">1</span>)</span>
-<span id="cb202-1387"><a href="#cb202-1387"></a><span class="fu">plot</span>(water_layer)</span>
-<span id="cb202-1388"><a href="#cb202-1388"></a></span>
-<span id="cb202-1389"><a href="#cb202-1389"></a>terra<span class="sc">::</span><span class="fu">writeRaster</span>(water_layer, <span class="st">"mapping/water_east_alligator.tif"</span>, <span class="at">overwrite =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb202-1376"><a href="#cb202-1376"></a><span class="co"># maxnl defaults to 16, so set it explicitly or the last few classes are dropped</span></span>
+<span id="cb202-1377"><a href="#cb202-1377"></a><span class="fu">plot</span>(landcover_dummy, <span class="at">col =</span> <span class="fu">c</span>(<span class="st">"grey90"</span>, <span class="st">"darkgreen"</span>), <span class="at">legend =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb202-1378"><a href="#cb202-1378"></a>     <span class="at">maxnl =</span> <span class="fu">nlyr</span>(landcover_dummy), <span class="at">axes =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb202-1379"><a href="#cb202-1379"></a>     <span class="at">mar =</span> <span class="fu">c</span>(<span class="fl">1.5</span>, <span class="fl">1.5</span>, <span class="dv">2</span>, <span class="fl">1.5</span>))</span>
+<span id="cb202-1380"><a href="#cb202-1380"></a></span>
+<span id="cb202-1381"><a href="#cb202-1381"></a><span class="in">```</span></span>
+<span id="cb202-1382"><a href="#cb202-1382"></a></span>
+<span id="cb202-1383"><a href="#cb202-1383"></a><span class="fu">### Pull out water (with the NAs)</span></span>
+<span id="cb202-1384"><a href="#cb202-1384"></a></span>
+<span id="cb202-1387"><a href="#cb202-1387"></a><span class="in">```{r}</span></span>
+<span id="cb202-1388"><a href="#cb202-1388"></a><span class="fu">plot</span>(landcover_dummy[[<span class="st">"veg_water"</span>]])</span>
+<span id="cb202-1389"><a href="#cb202-1389"></a><span class="fu">plot</span>(<span class="fu">is.na</span>(landcover_dummy[[<span class="st">"veg_water"</span>]]))</span>
 <span id="cb202-1390"><a href="#cb202-1390"></a></span>
-<span id="cb202-1391"><a href="#cb202-1391"></a><span class="in">```</span></span>
-<span id="cb202-1392"><a href="#cb202-1392"></a></span>
-<span id="cb202-1393"><a href="#cb202-1393"></a><span class="fu">### Save the dummy landcover variables</span></span>
-<span id="cb202-1394"><a href="#cb202-1394"></a></span>
-<span id="cb202-1397"><a href="#cb202-1397"></a><span class="in">```{r}</span></span>
-<span id="cb202-1398"><a href="#cb202-1398"></a><span class="co"># drop the partial water layer</span></span>
-<span id="cb202-1399"><a href="#cb202-1399"></a>landcover_dummy[[<span class="st">"veg_water"</span>]] <span class="ot">&lt;-</span> water_layer</span>
-<span id="cb202-1400"><a href="#cb202-1400"></a></span>
-<span id="cb202-1401"><a href="#cb202-1401"></a><span class="co"># maxnl defaults to 16, so set it explicitly or the last few classes are dropped</span></span>
-<span id="cb202-1402"><a href="#cb202-1402"></a><span class="fu">plot</span>(landcover_dummy, <span class="at">col =</span> <span class="fu">c</span>(<span class="st">"grey90"</span>, <span class="st">"darkgreen"</span>), <span class="at">legend =</span> <span class="cn">FALSE</span>,</span>
-<span id="cb202-1403"><a href="#cb202-1403"></a>     <span class="at">maxnl =</span> <span class="fu">nlyr</span>(landcover_dummy), <span class="at">axes =</span> <span class="cn">FALSE</span>,</span>
-<span id="cb202-1404"><a href="#cb202-1404"></a>     <span class="at">mar =</span> <span class="fu">c</span>(<span class="fl">1.5</span>, <span class="fl">1.5</span>, <span class="dv">2</span>, <span class="fl">1.5</span>))</span>
+<span id="cb202-1391"><a href="#cb202-1391"></a>water_layer <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">subst</span>(landcover_dummy[[<span class="st">"veg_water"</span>]], <span class="cn">NA</span>, <span class="dv">1</span>)</span>
+<span id="cb202-1392"><a href="#cb202-1392"></a><span class="fu">plot</span>(water_layer)</span>
+<span id="cb202-1393"><a href="#cb202-1393"></a></span>
+<span id="cb202-1394"><a href="#cb202-1394"></a>terra<span class="sc">::</span><span class="fu">writeRaster</span>(water_layer, <span class="st">"mapping/water_east_alligator.tif"</span>, <span class="at">overwrite =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb202-1395"><a href="#cb202-1395"></a></span>
+<span id="cb202-1396"><a href="#cb202-1396"></a><span class="in">```</span></span>
+<span id="cb202-1397"><a href="#cb202-1397"></a></span>
+<span id="cb202-1398"><a href="#cb202-1398"></a><span class="fu">### Save the dummy landcover variables</span></span>
+<span id="cb202-1399"><a href="#cb202-1399"></a></span>
+<span id="cb202-1402"><a href="#cb202-1402"></a><span class="in">```{r}</span></span>
+<span id="cb202-1403"><a href="#cb202-1403"></a><span class="co"># drop the partial water layer</span></span>
+<span id="cb202-1404"><a href="#cb202-1404"></a>landcover_dummy[[<span class="st">"veg_water"</span>]] <span class="ot">&lt;-</span> water_layer</span>
 <span id="cb202-1405"><a href="#cb202-1405"></a></span>
-<span id="cb202-1406"><a href="#cb202-1406"></a><span class="co"># replace NAs with 0s</span></span>
-<span id="cb202-1407"><a href="#cb202-1407"></a>landcover_dummy <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">subst</span>(landcover_dummy, <span class="cn">NA</span>, <span class="dv">0</span>)</span>
-<span id="cb202-1408"><a href="#cb202-1408"></a></span>
-<span id="cb202-1409"><a href="#cb202-1409"></a><span class="co"># maxnl defaults to 16, so set it explicitly or the last few classes are dropped</span></span>
-<span id="cb202-1410"><a href="#cb202-1410"></a><span class="fu">plot</span>(landcover_dummy, <span class="at">col =</span> <span class="fu">c</span>(<span class="st">"grey90"</span>, <span class="st">"darkgreen"</span>), <span class="at">legend =</span> <span class="cn">FALSE</span>,</span>
-<span id="cb202-1411"><a href="#cb202-1411"></a>     <span class="at">maxnl =</span> <span class="fu">nlyr</span>(landcover_dummy), <span class="at">axes =</span> <span class="cn">FALSE</span>,</span>
-<span id="cb202-1412"><a href="#cb202-1412"></a>     <span class="at">mar =</span> <span class="fu">c</span>(<span class="fl">1.5</span>, <span class="fl">1.5</span>, <span class="dv">2</span>, <span class="fl">1.5</span>))</span>
+<span id="cb202-1406"><a href="#cb202-1406"></a><span class="co"># maxnl defaults to 16, so set it explicitly or the last few classes are dropped</span></span>
+<span id="cb202-1407"><a href="#cb202-1407"></a><span class="fu">plot</span>(landcover_dummy, <span class="at">col =</span> <span class="fu">c</span>(<span class="st">"grey90"</span>, <span class="st">"darkgreen"</span>), <span class="at">legend =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb202-1408"><a href="#cb202-1408"></a>     <span class="at">maxnl =</span> <span class="fu">nlyr</span>(landcover_dummy), <span class="at">axes =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb202-1409"><a href="#cb202-1409"></a>     <span class="at">mar =</span> <span class="fu">c</span>(<span class="fl">1.5</span>, <span class="fl">1.5</span>, <span class="dv">2</span>, <span class="fl">1.5</span>))</span>
+<span id="cb202-1410"><a href="#cb202-1410"></a></span>
+<span id="cb202-1411"><a href="#cb202-1411"></a><span class="co"># replace NAs with 0s</span></span>
+<span id="cb202-1412"><a href="#cb202-1412"></a>landcover_dummy <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">subst</span>(landcover_dummy, <span class="cn">NA</span>, <span class="dv">0</span>)</span>
 <span id="cb202-1413"><a href="#cb202-1413"></a></span>
-<span id="cb202-1414"><a href="#cb202-1414"></a>terra<span class="sc">::</span><span class="fu">writeRaster</span>(landcover_dummy, <span class="st">"mapping/landcover_dummy_east_alligator.tif"</span>, <span class="at">overwrite =</span> <span class="cn">TRUE</span>)</span>
-<span id="cb202-1415"><a href="#cb202-1415"></a></span>
-<span id="cb202-1416"><a href="#cb202-1416"></a><span class="in">```</span></span>
-<span id="cb202-1417"><a href="#cb202-1417"></a></span>
+<span id="cb202-1414"><a href="#cb202-1414"></a><span class="co"># maxnl defaults to 16, so set it explicitly or the last few classes are dropped</span></span>
+<span id="cb202-1415"><a href="#cb202-1415"></a><span class="fu">plot</span>(landcover_dummy, <span class="at">col =</span> <span class="fu">c</span>(<span class="st">"grey90"</span>, <span class="st">"darkgreen"</span>), <span class="at">legend =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb202-1416"><a href="#cb202-1416"></a>     <span class="at">maxnl =</span> <span class="fu">nlyr</span>(landcover_dummy), <span class="at">axes =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb202-1417"><a href="#cb202-1417"></a>     <span class="at">mar =</span> <span class="fu">c</span>(<span class="fl">1.5</span>, <span class="fl">1.5</span>, <span class="dv">2</span>, <span class="fl">1.5</span>))</span>
 <span id="cb202-1418"><a href="#cb202-1418"></a></span>
-<span id="cb202-1419"><a href="#cb202-1419"></a><span class="fu">## Extract landcover values at the pig locations</span></span>
+<span id="cb202-1419"><a href="#cb202-1419"></a>terra<span class="sc">::</span><span class="fu">writeRaster</span>(landcover_dummy, <span class="st">"mapping/landcover_dummy_east_alligator.tif"</span>, <span class="at">overwrite =</span> <span class="cn">TRUE</span>)</span>
 <span id="cb202-1420"><a href="#cb202-1420"></a></span>
-<span id="cb202-1423"><a href="#cb202-1423"></a><span class="in">```{r}</span></span>
-<span id="cb202-1424"><a href="#cb202-1424"></a>covariate_vals <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">extract</span>(</span>
-<span id="cb202-1425"><a href="#cb202-1425"></a>  <span class="fu">c</span>(ndvi,</span>
-<span id="cb202-1426"><a href="#cb202-1426"></a>    ndwi,</span>
-<span id="cb202-1427"><a href="#cb202-1427"></a>    ndmi,</span>
-<span id="cb202-1428"><a href="#cb202-1428"></a>    landcover_rast_merged,</span>
-<span id="cb202-1429"><a href="#cb202-1429"></a>    landcover_dummy), </span>
-<span id="cb202-1430"><a href="#cb202-1430"></a>  <span class="fu">matrix</span>(<span class="fu">c</span>(pig_all_steps<span class="sc">$</span>x2_, pig_all_steps<span class="sc">$</span>y2_), <span class="at">ncol =</span> <span class="dv">2</span>))</span>
-<span id="cb202-1431"><a href="#cb202-1431"></a>  </span>
-<span id="cb202-1432"><a href="#cb202-1432"></a>pig_all_steps_covs <span class="ot">&lt;-</span> <span class="fu">bind_cols</span>(pig_all_steps, covariate_vals) </span>
-<span id="cb202-1433"><a href="#cb202-1433"></a></span>
-<span id="cb202-1434"><a href="#cb202-1434"></a><span class="in">```</span></span>
-<span id="cb202-1435"><a href="#cb202-1435"></a></span>
-<span id="cb202-1436"><a href="#cb202-1436"></a><span class="fu">### Check landcover frequency in the data after recoding</span></span>
-<span id="cb202-1437"><a href="#cb202-1437"></a></span>
-<span id="cb202-1440"><a href="#cb202-1440"></a><span class="in">```{r}</span></span>
-<span id="cb202-1441"><a href="#cb202-1441"></a>pig_all_steps_covs <span class="sc">%&gt;%</span> </span>
-<span id="cb202-1442"><a href="#cb202-1442"></a>  <span class="fu">ggplot</span>() <span class="sc">+</span></span>
-<span id="cb202-1443"><a href="#cb202-1443"></a>  <span class="fu">geom_bar</span>(<span class="fu">aes</span>(<span class="at">y =</span> Veg_class, <span class="at">fill =</span> Veg_class)) <span class="sc">+</span></span>
-<span id="cb202-1444"><a href="#cb202-1444"></a>  <span class="co"># scale_fill_viridis_d() +</span></span>
-<span id="cb202-1445"><a href="#cb202-1445"></a>  <span class="fu">scale_y_discrete</span>(<span class="st">"Vegetation Class"</span>) <span class="sc">+</span></span>
-<span id="cb202-1446"><a href="#cb202-1446"></a>  <span class="fu">scale_x_continuous</span>(<span class="st">"Pig GPS locations"</span>) <span class="sc">+</span></span>
-<span id="cb202-1447"><a href="#cb202-1447"></a>  <span class="fu">theme_bw</span>() <span class="sc">+</span></span>
-<span id="cb202-1448"><a href="#cb202-1448"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"none"</span>)</span>
-<span id="cb202-1449"><a href="#cb202-1449"></a></span>
-<span id="cb202-1450"><a href="#cb202-1450"></a><span class="in">```</span></span>
-<span id="cb202-1451"><a href="#cb202-1451"></a></span>
-<span id="cb202-1452"><a href="#cb202-1452"></a><span class="fu">### Plot the vegetation classes with the data</span></span>
-<span id="cb202-1453"><a href="#cb202-1453"></a></span>
-<span id="cb202-1456"><a href="#cb202-1456"></a><span class="in">```{r}</span></span>
-<span id="cb202-1457"><a href="#cb202-1457"></a>landcover_rast_merged_df <span class="ot">&lt;-</span> <span class="fu">as.data.frame</span>(landcover_rast_merged,</span>
-<span id="cb202-1458"><a href="#cb202-1458"></a>                                          <span class="at">xy =</span> <span class="cn">TRUE</span>, <span class="at">na.rm =</span> <span class="cn">TRUE</span>)</span>
-<span id="cb202-1459"><a href="#cb202-1459"></a></span>
-<span id="cb202-1460"><a href="#cb202-1460"></a><span class="fu">ggplot</span>() <span class="sc">+</span></span>
-<span id="cb202-1461"><a href="#cb202-1461"></a>  <span class="fu">geom_raster</span>(<span class="at">data =</span> landcover_rast_merged_df, </span>
-<span id="cb202-1462"><a href="#cb202-1462"></a>              <span class="fu">aes</span>(<span class="at">x=</span>x, <span class="at">y=</span>y, <span class="at">fill =</span> Veg_class)) <span class="sc">+</span></span>
-<span id="cb202-1463"><a href="#cb202-1463"></a>  <span class="fu">coord_sf</span>() <span class="sc">+</span></span>
-<span id="cb202-1464"><a href="#cb202-1464"></a>  <span class="fu">scale_fill_viridis_d</span>(<span class="st">"Vegetation"</span>) <span class="sc">+</span></span>
-<span id="cb202-1465"><a href="#cb202-1465"></a>  <span class="fu">scale_colour_manual</span>(</span>
-<span id="cb202-1466"><a href="#cb202-1466"></a>    <span class="st">"Season"</span>,</span>
-<span id="cb202-1467"><a href="#cb202-1467"></a>    <span class="at">values =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"skyblue"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"orange"</span>),</span>
-<span id="cb202-1468"><a href="#cb202-1468"></a>    <span class="at">labels =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"Wet season"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"Dry season"</span>)) <span class="sc">+</span></span>
-<span id="cb202-1469"><a href="#cb202-1469"></a>  <span class="fu">theme_bw</span>() <span class="sc">+</span></span>
-<span id="cb202-1470"><a href="#cb202-1470"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"right"</span>)</span>
-<span id="cb202-1471"><a href="#cb202-1471"></a></span>
-<span id="cb202-1472"><a href="#cb202-1472"></a><span class="fu">ggsave</span>(<span class="st">"outputs/east_alligator_landcover_combined.png"</span>,</span>
-<span id="cb202-1473"><a href="#cb202-1473"></a>       <span class="at">width =</span> <span class="dv">250</span>, <span class="at">height =</span> <span class="dv">150</span>, <span class="at">units =</span> <span class="st">"mm"</span>, <span class="at">scale =</span> <span class="dv">1</span>, <span class="at">dpi =</span> <span class="dv">600</span>)</span>
-<span id="cb202-1474"><a href="#cb202-1474"></a></span>
-<span id="cb202-1475"><a href="#cb202-1475"></a><span class="fu">ggplot</span>() <span class="sc">+</span></span>
-<span id="cb202-1476"><a href="#cb202-1476"></a>  <span class="fu">geom_raster</span>(<span class="at">data =</span> landcover_rast_merged_df, </span>
-<span id="cb202-1477"><a href="#cb202-1477"></a>              <span class="fu">aes</span>(<span class="at">x=</span>x, <span class="at">y=</span>y, <span class="at">fill =</span> Veg_class)) <span class="sc">+</span></span>
-<span id="cb202-1478"><a href="#cb202-1478"></a>  <span class="fu">geom_point</span>(<span class="at">data =</span> pig_all_steps,</span>
-<span id="cb202-1479"><a href="#cb202-1479"></a>          <span class="fu">aes</span>(<span class="at">x =</span> x1_, <span class="at">y =</span> y1_, <span class="at">colour =</span> season),</span>
-<span id="cb202-1480"><a href="#cb202-1480"></a>          <span class="at">size =</span> <span class="fl">0.1</span>, <span class="at">alpha =</span> <span class="fl">0.25</span>) <span class="sc">+</span> </span>
-<span id="cb202-1481"><a href="#cb202-1481"></a>  <span class="fu">coord_sf</span>() <span class="sc">+</span></span>
-<span id="cb202-1482"><a href="#cb202-1482"></a>  <span class="fu">scale_fill_viridis_d</span>(<span class="st">"Vegetation"</span>) <span class="sc">+</span></span>
-<span id="cb202-1483"><a href="#cb202-1483"></a>  <span class="fu">scale_colour_manual</span>(</span>
-<span id="cb202-1484"><a href="#cb202-1484"></a>    <span class="st">"Season"</span>,</span>
-<span id="cb202-1485"><a href="#cb202-1485"></a>    <span class="at">values =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"skyblue"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"orange"</span>),</span>
-<span id="cb202-1486"><a href="#cb202-1486"></a>    <span class="at">labels =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"Wet season"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"Dry season"</span>)) <span class="sc">+</span></span>
-<span id="cb202-1487"><a href="#cb202-1487"></a>  <span class="fu">guides</span>(<span class="at">colour =</span> <span class="fu">guide_legend</span>(<span class="at">override.aes =</span> <span class="fu">list</span>(<span class="at">size =</span> <span class="dv">2</span>, <span class="at">alpha =</span> <span class="dv">1</span>))) <span class="sc">+</span></span>
-<span id="cb202-1488"><a href="#cb202-1488"></a>  <span class="fu">theme_bw</span>() <span class="sc">+</span></span>
-<span id="cb202-1489"><a href="#cb202-1489"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"right"</span>)</span>
-<span id="cb202-1490"><a href="#cb202-1490"></a></span>
-<span id="cb202-1491"><a href="#cb202-1491"></a><span class="fu">ggsave</span>(<span class="st">"outputs/east_alligator_landcover_combined_wGPS.png"</span>,</span>
-<span id="cb202-1492"><a href="#cb202-1492"></a>       <span class="at">width =</span> <span class="dv">250</span>, <span class="at">height =</span> <span class="dv">150</span>, <span class="at">units =</span> <span class="st">"mm"</span>, <span class="at">scale =</span> <span class="dv">1</span>, <span class="at">dpi =</span> <span class="dv">600</span>)</span>
-<span id="cb202-1493"><a href="#cb202-1493"></a></span>
-<span id="cb202-1494"><a href="#cb202-1494"></a><span class="in">```</span></span>
+<span id="cb202-1421"><a href="#cb202-1421"></a><span class="in">```</span></span>
+<span id="cb202-1422"><a href="#cb202-1422"></a></span>
+<span id="cb202-1423"><a href="#cb202-1423"></a></span>
+<span id="cb202-1424"><a href="#cb202-1424"></a><span class="fu">## Extract landcover values at the pig locations</span></span>
+<span id="cb202-1425"><a href="#cb202-1425"></a></span>
+<span id="cb202-1428"><a href="#cb202-1428"></a><span class="in">```{r}</span></span>
+<span id="cb202-1429"><a href="#cb202-1429"></a>covariate_vals <span class="ot">&lt;-</span> terra<span class="sc">::</span><span class="fu">extract</span>(</span>
+<span id="cb202-1430"><a href="#cb202-1430"></a>  <span class="fu">c</span>(ndvi,</span>
+<span id="cb202-1431"><a href="#cb202-1431"></a>    ndwi,</span>
+<span id="cb202-1432"><a href="#cb202-1432"></a>    ndmi,</span>
+<span id="cb202-1433"><a href="#cb202-1433"></a>    landcover_rast_merged,</span>
+<span id="cb202-1434"><a href="#cb202-1434"></a>    landcover_dummy), </span>
+<span id="cb202-1435"><a href="#cb202-1435"></a>  <span class="fu">matrix</span>(<span class="fu">c</span>(pig_all_steps<span class="sc">$</span>x2_, pig_all_steps<span class="sc">$</span>y2_), <span class="at">ncol =</span> <span class="dv">2</span>))</span>
+<span id="cb202-1436"><a href="#cb202-1436"></a>  </span>
+<span id="cb202-1437"><a href="#cb202-1437"></a>pig_all_steps_covs <span class="ot">&lt;-</span> <span class="fu">bind_cols</span>(pig_all_steps, covariate_vals) </span>
+<span id="cb202-1438"><a href="#cb202-1438"></a></span>
+<span id="cb202-1439"><a href="#cb202-1439"></a><span class="in">```</span></span>
+<span id="cb202-1440"><a href="#cb202-1440"></a></span>
+<span id="cb202-1441"><a href="#cb202-1441"></a><span class="fu">### Check landcover frequency in the data after recoding</span></span>
+<span id="cb202-1442"><a href="#cb202-1442"></a></span>
+<span id="cb202-1445"><a href="#cb202-1445"></a><span class="in">```{r}</span></span>
+<span id="cb202-1446"><a href="#cb202-1446"></a>pig_all_steps_covs <span class="sc">%&gt;%</span> </span>
+<span id="cb202-1447"><a href="#cb202-1447"></a>  <span class="fu">ggplot</span>() <span class="sc">+</span></span>
+<span id="cb202-1448"><a href="#cb202-1448"></a>  <span class="fu">geom_bar</span>(<span class="fu">aes</span>(<span class="at">y =</span> Veg_class, <span class="at">fill =</span> Veg_class)) <span class="sc">+</span></span>
+<span id="cb202-1449"><a href="#cb202-1449"></a>  <span class="co"># scale_fill_viridis_d() +</span></span>
+<span id="cb202-1450"><a href="#cb202-1450"></a>  <span class="fu">scale_y_discrete</span>(<span class="st">"Vegetation Class"</span>) <span class="sc">+</span></span>
+<span id="cb202-1451"><a href="#cb202-1451"></a>  <span class="fu">scale_x_continuous</span>(<span class="st">"Pig GPS locations"</span>) <span class="sc">+</span></span>
+<span id="cb202-1452"><a href="#cb202-1452"></a>  <span class="fu">theme_bw</span>() <span class="sc">+</span></span>
+<span id="cb202-1453"><a href="#cb202-1453"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"none"</span>)</span>
+<span id="cb202-1454"><a href="#cb202-1454"></a></span>
+<span id="cb202-1455"><a href="#cb202-1455"></a><span class="in">```</span></span>
+<span id="cb202-1456"><a href="#cb202-1456"></a></span>
+<span id="cb202-1457"><a href="#cb202-1457"></a><span class="fu">### Plot the vegetation classes with the data</span></span>
+<span id="cb202-1458"><a href="#cb202-1458"></a></span>
+<span id="cb202-1461"><a href="#cb202-1461"></a><span class="in">```{r}</span></span>
+<span id="cb202-1462"><a href="#cb202-1462"></a>landcover_rast_merged_df <span class="ot">&lt;-</span> <span class="fu">as.data.frame</span>(landcover_rast_merged,</span>
+<span id="cb202-1463"><a href="#cb202-1463"></a>                                          <span class="at">xy =</span> <span class="cn">TRUE</span>, <span class="at">na.rm =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb202-1464"><a href="#cb202-1464"></a></span>
+<span id="cb202-1465"><a href="#cb202-1465"></a><span class="fu">ggplot</span>() <span class="sc">+</span></span>
+<span id="cb202-1466"><a href="#cb202-1466"></a>  <span class="fu">geom_raster</span>(<span class="at">data =</span> landcover_rast_merged_df, </span>
+<span id="cb202-1467"><a href="#cb202-1467"></a>              <span class="fu">aes</span>(<span class="at">x=</span>x, <span class="at">y=</span>y, <span class="at">fill =</span> Veg_class)) <span class="sc">+</span></span>
+<span id="cb202-1468"><a href="#cb202-1468"></a>  <span class="fu">coord_sf</span>() <span class="sc">+</span></span>
+<span id="cb202-1469"><a href="#cb202-1469"></a>  <span class="fu">scale_fill_viridis_d</span>(<span class="st">"Vegetation"</span>) <span class="sc">+</span></span>
+<span id="cb202-1470"><a href="#cb202-1470"></a>  <span class="fu">scale_colour_manual</span>(</span>
+<span id="cb202-1471"><a href="#cb202-1471"></a>    <span class="st">"Season"</span>,</span>
+<span id="cb202-1472"><a href="#cb202-1472"></a>    <span class="at">values =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"skyblue"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"orange"</span>),</span>
+<span id="cb202-1473"><a href="#cb202-1473"></a>    <span class="at">labels =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"Wet season"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"Dry season"</span>)) <span class="sc">+</span></span>
+<span id="cb202-1474"><a href="#cb202-1474"></a>  <span class="fu">theme_bw</span>() <span class="sc">+</span></span>
+<span id="cb202-1475"><a href="#cb202-1475"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"right"</span>)</span>
+<span id="cb202-1476"><a href="#cb202-1476"></a></span>
+<span id="cb202-1477"><a href="#cb202-1477"></a><span class="fu">ggsave</span>(<span class="st">"outputs/east_alligator_landcover_combined.png"</span>,</span>
+<span id="cb202-1478"><a href="#cb202-1478"></a>       <span class="at">width =</span> <span class="dv">250</span>, <span class="at">height =</span> <span class="dv">150</span>, <span class="at">units =</span> <span class="st">"mm"</span>, <span class="at">scale =</span> <span class="dv">1</span>, <span class="at">dpi =</span> <span class="dv">600</span>)</span>
+<span id="cb202-1479"><a href="#cb202-1479"></a></span>
+<span id="cb202-1480"><a href="#cb202-1480"></a><span class="fu">ggplot</span>() <span class="sc">+</span></span>
+<span id="cb202-1481"><a href="#cb202-1481"></a>  <span class="fu">geom_raster</span>(<span class="at">data =</span> landcover_rast_merged_df, </span>
+<span id="cb202-1482"><a href="#cb202-1482"></a>              <span class="fu">aes</span>(<span class="at">x=</span>x, <span class="at">y=</span>y, <span class="at">fill =</span> Veg_class)) <span class="sc">+</span></span>
+<span id="cb202-1483"><a href="#cb202-1483"></a>  <span class="fu">geom_point</span>(<span class="at">data =</span> pig_all_steps,</span>
+<span id="cb202-1484"><a href="#cb202-1484"></a>          <span class="fu">aes</span>(<span class="at">x =</span> x1_, <span class="at">y =</span> y1_, <span class="at">colour =</span> season),</span>
+<span id="cb202-1485"><a href="#cb202-1485"></a>          <span class="at">size =</span> <span class="fl">0.1</span>, <span class="at">alpha =</span> <span class="fl">0.25</span>) <span class="sc">+</span> </span>
+<span id="cb202-1486"><a href="#cb202-1486"></a>  <span class="fu">coord_sf</span>() <span class="sc">+</span></span>
+<span id="cb202-1487"><a href="#cb202-1487"></a>  <span class="fu">scale_fill_viridis_d</span>(<span class="st">"Vegetation"</span>) <span class="sc">+</span></span>
+<span id="cb202-1488"><a href="#cb202-1488"></a>  <span class="fu">scale_colour_manual</span>(</span>
+<span id="cb202-1489"><a href="#cb202-1489"></a>    <span class="st">"Season"</span>,</span>
+<span id="cb202-1490"><a href="#cb202-1490"></a>    <span class="at">values =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"skyblue"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"orange"</span>),</span>
+<span id="cb202-1491"><a href="#cb202-1491"></a>    <span class="at">labels =</span> <span class="fu">c</span>(<span class="st">"wet"</span> <span class="ot">=</span> <span class="st">"Wet season"</span>, <span class="st">"dry"</span> <span class="ot">=</span> <span class="st">"Dry season"</span>)) <span class="sc">+</span></span>
+<span id="cb202-1492"><a href="#cb202-1492"></a>  <span class="fu">guides</span>(<span class="at">colour =</span> <span class="fu">guide_legend</span>(<span class="at">override.aes =</span> <span class="fu">list</span>(<span class="at">size =</span> <span class="dv">2</span>, <span class="at">alpha =</span> <span class="dv">1</span>))) <span class="sc">+</span></span>
+<span id="cb202-1493"><a href="#cb202-1493"></a>  <span class="fu">theme_bw</span>() <span class="sc">+</span></span>
+<span id="cb202-1494"><a href="#cb202-1494"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"right"</span>)</span>
 <span id="cb202-1495"><a href="#cb202-1495"></a></span>
-<span id="cb202-1496"><a href="#cb202-1496"></a><span class="fu">## Save the landcover raster layer</span></span>
-<span id="cb202-1497"><a href="#cb202-1497"></a></span>
-<span id="cb202-1500"><a href="#cb202-1500"></a><span class="in">```{r}</span></span>
-<span id="cb202-1501"><a href="#cb202-1501"></a>terra<span class="sc">::</span><span class="fu">writeRaster</span>(landcover_rast_merged, <span class="st">"mapping/landcover_east_alligator.tif"</span>, <span class="at">overwrite =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb202-1496"><a href="#cb202-1496"></a><span class="fu">ggsave</span>(<span class="st">"outputs/east_alligator_landcover_combined_wGPS.png"</span>,</span>
+<span id="cb202-1497"><a href="#cb202-1497"></a>       <span class="at">width =</span> <span class="dv">250</span>, <span class="at">height =</span> <span class="dv">150</span>, <span class="at">units =</span> <span class="st">"mm"</span>, <span class="at">scale =</span> <span class="dv">1</span>, <span class="at">dpi =</span> <span class="dv">600</span>)</span>
+<span id="cb202-1498"><a href="#cb202-1498"></a></span>
+<span id="cb202-1499"><a href="#cb202-1499"></a><span class="in">```</span></span>
+<span id="cb202-1500"><a href="#cb202-1500"></a></span>
+<span id="cb202-1501"><a href="#cb202-1501"></a><span class="fu">## Save the landcover raster layer</span></span>
 <span id="cb202-1502"><a href="#cb202-1502"></a></span>
-<span id="cb202-1503"><a href="#cb202-1503"></a><span class="in">```</span></span>
-<span id="cb202-1504"><a href="#cb202-1504"></a></span>
-<span id="cb202-1505"><a href="#cb202-1505"></a><span class="fu">## Write dataframe with covariates as csv</span></span>
-<span id="cb202-1506"><a href="#cb202-1506"></a></span>
-<span id="cb202-1509"><a href="#cb202-1509"></a><span class="in">```{r}</span></span>
-<span id="cb202-1510"><a href="#cb202-1510"></a><span class="co"># write to file - check that date in the filename matches the data imported at the start of the script</span></span>
-<span id="cb202-1511"><a href="#cb202-1511"></a><span class="fu">write_csv</span>(pig_all_steps_covs, <span class="st">"data/pigs_east_alligator_steps_covs_20261015.csv"</span>) </span>
-<span id="cb202-1512"><a href="#cb202-1512"></a></span>
-<span id="cb202-1513"><a href="#cb202-1513"></a><span class="in">```</span></span>
-<span id="cb202-1514"><a href="#cb202-1514"></a></span>
-<span id="cb202-1515"><a href="#cb202-1515"></a><span class="fu"># References</span></span>
-<span id="cb202-1516"><a href="#cb202-1516"></a></span>
-<span id="cb202-1517"><a href="#cb202-1517"></a>::: {#refs}</span>
-<span id="cb202-1518"><a href="#cb202-1518"></a>:::</span>
+<span id="cb202-1505"><a href="#cb202-1505"></a><span class="in">```{r}</span></span>
+<span id="cb202-1506"><a href="#cb202-1506"></a>terra<span class="sc">::</span><span class="fu">writeRaster</span>(landcover_rast_merged, <span class="st">"mapping/landcover_east_alligator.tif"</span>, <span class="at">overwrite =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb202-1507"><a href="#cb202-1507"></a></span>
+<span id="cb202-1508"><a href="#cb202-1508"></a><span class="in">```</span></span>
+<span id="cb202-1509"><a href="#cb202-1509"></a></span>
+<span id="cb202-1510"><a href="#cb202-1510"></a><span class="fu">## Write dataframe with covariates as csv</span></span>
+<span id="cb202-1511"><a href="#cb202-1511"></a></span>
+<span id="cb202-1514"><a href="#cb202-1514"></a><span class="in">```{r}</span></span>
+<span id="cb202-1515"><a href="#cb202-1515"></a><span class="co"># write to file - check that date in the filename matches the data imported at the start of the script</span></span>
+<span id="cb202-1516"><a href="#cb202-1516"></a><span class="fu">write_csv</span>(pig_all_steps_covs, <span class="st">"data/pigs_east_alligator_steps_covs_20261015.csv"</span>) </span>
+<span id="cb202-1517"><a href="#cb202-1517"></a></span>
+<span id="cb202-1518"><a href="#cb202-1518"></a><span class="in">```</span></span>
 <span id="cb202-1519"><a href="#cb202-1519"></a></span>
-<span id="cb202-1520"><a href="#cb202-1520"></a><span class="fu"># Session Information</span></span>
+<span id="cb202-1520"><a href="#cb202-1520"></a><span class="fu"># References</span></span>
 <span id="cb202-1521"><a href="#cb202-1521"></a></span>
-<span id="cb202-1524"><a href="#cb202-1524"></a><span class="in">```{r}</span></span>
-<span id="cb202-1525"><a href="#cb202-1525"></a>utils<span class="sc">::</span><span class="fu">sessionInfo</span>()</span>
+<span id="cb202-1522"><a href="#cb202-1522"></a>::: {#refs}</span>
+<span id="cb202-1523"><a href="#cb202-1523"></a>:::</span>
+<span id="cb202-1524"><a href="#cb202-1524"></a></span>
+<span id="cb202-1525"><a href="#cb202-1525"></a><span class="fu"># Session Information</span></span>
 <span id="cb202-1526"><a href="#cb202-1526"></a></span>
-<span id="cb202-1527"><a href="#cb202-1527"></a><span class="in">```</span></span>
+<span id="cb202-1529"><a href="#cb202-1529"></a><span class="in">```{r}</span></span>
+<span id="cb202-1530"><a href="#cb202-1530"></a>utils<span class="sc">::</span><span class="fu">sessionInfo</span>()</span>
+<span id="cb202-1531"><a href="#cb202-1531"></a></span>
+<span id="cb202-1532"><a href="#cb202-1532"></a><span class="in">```</span></span>
 </code></pre></div><button title="Copy to Clipboard" class="code-copy-button" data-in-quarto-modal=""><i class="bi"></i></button></div>
 </div></div></div></div></div>
 </div> <!-- /content -->

@@ -3,7 +3,7 @@ title: "Kakadu Pig Modelling"
 subtitle: "Aerial shooting, weather and cyclone effects on feral pigs in the East Alligator region of Kakadu NP"
 ---
 
-Here we show the results of investigating the responses of feral pigs in the East Alligator region of Kakadu National Park to aerial shooting, real-time and daily-averaged weather variables, and a tropical cyclone. We also show their space use, and how that changes seasonally, sub-seasonally, and monthly, and generate seasonal predictions of their distribution and connectivity, also for the wet and dry seasons.
+Here we show the results of investigating the responses of feral pigs in the East Alligator region of Kakadu National Park to aerial shooting, real-time and daily-averaged weather variables, and a tropical cyclone. We also show their space use, and how that changes seasonally, sub-seasonally, and monthly, and generate seasonal predictions of their distribution and connectivity, also for the wet and dry seasons. Finally, we simulate how quickly pigs re-colonise an area after they are removed from it, for control areas of different sizes.
 
 There are a number of analyses that we conducted to investigate the movement and habitat selection behaviour of the pigs, as well as their responses to weather, aerial shooting and cyclones. The analyses include:
 
@@ -42,3 +42,13 @@ Interrogating the trained deepSSF model: how selection of each landcover class, 
 
 [**Habitat Selection Explorer**](deepssf_habitat_explorer.qmd)\
 An interactive map of the model's habitat-selection surface for a chosen hour, season and weather preset, with the log selection ratio of each landcover class.
+
+### Re-colonisation Scenarios
+
+Simulating how quickly pigs re-colonise an area after they are removed by aerial shooting, and how large the controlled area needs to be.
+
+[**Re-colonisation Scenarios - Model Fitting**](deepssf_piggies_train_landcover_movement-kernel.ipynb)\
+Fitting a deepSSF model to landcover, elevation and slope, with time of day and time of year but without weather covariates, so that the model can be used to simulate movement over long periods without weather data.
+
+[**Re-colonisation Scenarios - Simulations**](deepssf_piggies_predict_scenarios.ipynb)\
+Simulating a population of pigs across the landscape for a year, then removing the pigs that started within a control polygon (Spooky Swamp), or within the polygon plus buffers of 0.5, 1, 2, 5 and 10 km (clipped to the coastline). For each scenario we compare how many of the remaining pigs re-enter the polygon, how soon they arrive and how much time they spend there, with heatmaps and trajectory maps of the simulated space use.
