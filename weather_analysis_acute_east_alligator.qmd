@@ -56,6 +56,9 @@ dir.create(outputs_dir, showWarnings = FALSE, recursive = TRUE)
 outputs_veg_dir <- file.path(outputs_dir, "veg/")
 dir.create(outputs_veg_dir, showWarnings = FALSE, recursive = TRUE)
 
+# set the DPI for figure outputs
+figure_dpi = 300
+
 ```
 
 # Import GPS tracking data
@@ -167,7 +170,7 @@ pig_all_steps %>%
   theme(legend.position = "right")
 
 ggsave(paste0(outputs_dir, "hourly_step_lengths_months.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -213,7 +216,7 @@ pig_all_steps %>%
               alpha = 0.15, colour = alpha("black", 0.75), linewidth = 0.1) +
   
   geom_vline(xintercept = c(0,1), colour = "black", linetype = "dashed") +
-  annotate("text", x = c(0, 1), y = 295,
+  ggplot2::annotate("text", x = c(0, 1), y = 295,
            label = c("Sunrise", "Sunset"),
            hjust = -0.1, vjust = 1, size = 3.5) +
 
@@ -235,7 +238,7 @@ pig_all_steps %>%
   theme(legend.position = "right")
 
 ggsave(paste0(outputs_dir, "day_frac_step_lengths_months.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -318,21 +321,22 @@ filtered_shooting_locations <- filtered_shooting_locations %>%
     geom_point(data = daily_distance_all, inherit.aes = FALSE,
                aes(x = date_bin, y = mean_sum_sl), size = 1) +
     
-    # to add shooting events to the plot
-    geom_vline(data = filtered_shooting_locations, inherit.aes = FALSE,
-               aes(xintercept = shoot_time), colour = "red", linetype = "dashed", alpha = 0.5) +
+    # # to add shooting events to the plot
+    # geom_vline(data = filtered_shooting_locations, inherit.aes = FALSE,
+    #            aes(xintercept = shoot_time), colour = "red", linetype = "dashed", alpha = 0.5) +
     
     scale_y_continuous("Daily distance travelled (m)", breaks = seq(0, 6000, by = 1000)) +
     scale_x_date("") +
     coord_cartesian(ylim = c(750, 6000)) +
     scale_colour_viridis_d("Pig") +
     labs(title = paste0("Daily distance travelled (rolling mean over ", bin_width, " days)"),
-         subtitle = "Shooting events shown as red lines") +
+         # subtitle = "Shooting events shown as red lines"
+         ) +
     theme_bw() +
     theme(legend.position = "none")
 
 ggsave(paste0(outputs_dir, "daily_distance_mean_", bin_width, "days.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -388,7 +392,7 @@ pig_all_steps %>%
   theme_bw()
 
 ggsave(paste0(outputs_dir, "max_temp_bins.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -405,7 +409,7 @@ pig_all_steps %>%
   theme_bw()
 
 ggsave(paste0(outputs_dir, "min_temp_bins.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -422,7 +426,7 @@ pig_all_steps %>%
   theme_bw()
 
 ggsave(paste0(outputs_dir, "rainfall_bins.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -439,7 +443,7 @@ pig_all_steps %>%
   theme_bw()
 
 ggsave(paste0(outputs_dir, "solar_exp_bins.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -500,7 +504,7 @@ pig_all_steps %>%
   theme(legend.position = "right")
 
 ggsave(paste0(outputs_dir, "day_frac_step_lengths_max_temp.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -553,7 +557,7 @@ pig_all_steps %>%
   theme(legend.position = "right")
 
 ggsave(paste0(outputs_dir, "day_frac_step_lengths_min_temp.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -606,7 +610,7 @@ pig_all_steps %>%
   theme(legend.position = "right")
 
 ggsave(paste0(outputs_dir, "day_frac_step_lengths_rainfall.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -659,7 +663,7 @@ pig_all_steps %>%
   theme(legend.position = "right")
 
 ggsave(paste0(outputs_dir, "day_frac_step_lengths_solar_exp.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -821,7 +825,7 @@ vegetation_classes_df <- as.data.frame(vegetation_classes,
 
 ## Plot the vegetation classes with the data
 
-### Define colours for the vegetation classes
+### Define colours for the vegetation classes and seasons
 
 ```{r}
 
@@ -838,6 +842,10 @@ veg_colours <- c(
   "Water"                   = "#264653"   # dark blue-gray"
 )
 
+# seasons, matching the seasonal home range maps in the space use script
+season_colours <- c(dry = "#FF973D", wet = "#5CB7FF")
+season_labels  <- c(dry = "Dry season", wet = "Wet season")
+
 ```
 
 ::: {.panel-tabset}
@@ -853,8 +861,8 @@ ggplot() +
   scale_fill_manual("Vegetation", values = veg_colours) +
   scale_colour_manual(
     "Season",
-    values = c("wet" = "skyblue", "dry" = "orange"),
-    labels = c("wet" = "Wet season", "dry" = "Dry season")) +
+    values = season_colours,
+    labels = season_labels) +
   theme_bw() +
   theme(legend.position = "right")
 
@@ -874,8 +882,8 @@ ggplot() +
   scale_fill_manual("Vegetation", values = veg_colours) +
   scale_colour_manual(
     "Season",
-    values = c("wet" = "blue", "dry" = "red"),
-    labels = c("wet" = "Wet season", "dry" = "Dry season")) +
+    values = season_colours,
+    labels = season_labels) +
   guides(colour = guide_legend(override.aes = list(size = 2, alpha = 1))) +
   theme_bw() +
   theme(legend.position = "right")
@@ -929,7 +937,7 @@ veg_props %>% filter(season == "dry") %>%
   theme_bw()
 
 ggsave(file.path(outputs_veg_dir, "veg_props_dry_season.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -958,7 +966,7 @@ veg_props %>% filter(season == "wet") %>%
   theme_bw()
 
 ggsave(file.path(outputs_veg_dir, "veg_props_wet_season.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -975,6 +983,11 @@ veg_props2 <- pig_all_steps %>%
   mutate(prop = n / sum(n)) %>%
   ungroup()
 
+# order veg classes so similar classes are next to each other
+# (first level is drawn at the top)
+veg_props2 <- veg_props2 %>%
+  mutate(Veg_class = factor(Veg_class, levels = names(veg_colours)))
+
 ```
 
 ::: {.panel-tabset}
@@ -983,9 +996,10 @@ veg_props2 <- pig_all_steps %>%
 
 ```{r}
 
-veg_props2 %>% filter(season2 == "early dry") %>%
+p_veg_early_dry <- veg_props2 %>% filter(season2 == "early dry") %>%
   ggplot(aes(x = day_frac_bin, y = prop, fill = Veg_class)) +
-  geom_area(colour = "white", linewidth = 0.2) +
+  # show.legend = TRUE keeps keys for classes absent in a season (for the stacked plot)
+  geom_area(colour = "white", linewidth = 0.2, show.legend = TRUE) +
   
   # add lines for sunrise and sunset (day_fraction = 0 and 1)
   geom_vline(xintercept = c(0,1), colour = "black", linetype = "dashed") +
@@ -1003,8 +1017,10 @@ veg_props2 %>% filter(season2 == "early dry") %>%
   scale_fill_manual(values = veg_colours) +
   theme_bw()
 
-ggsave(file.path(outputs_veg_dir, "veg_props_early_dry_season.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+p_veg_early_dry
+
+ggsave(file.path(outputs_veg_dir, "veg_props_early_dry_season.png"), plot = p_veg_early_dry, 
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -1012,9 +1028,10 @@ ggsave(file.path(outputs_veg_dir, "veg_props_early_dry_season.png"),
 
 ```{r}
 
-veg_props2 %>% filter(season2 == "late dry") %>%
+p_veg_late_dry <- veg_props2 %>% filter(season2 == "late dry") %>%
   ggplot(aes(x = day_frac_bin, y = prop, fill = Veg_class)) +
-  geom_area(colour = "white", linewidth = 0.2) +
+  # show.legend = TRUE keeps keys for classes absent in a season (for the stacked plot)
+  geom_area(colour = "white", linewidth = 0.2, show.legend = TRUE) +
   
   # add lines for sunrise and sunset (day_fraction = 0 and 1)
   geom_vline(xintercept = c(0,1), colour = "black", linetype = "dashed") +
@@ -1032,8 +1049,10 @@ veg_props2 %>% filter(season2 == "late dry") %>%
   scale_fill_manual(values = veg_colours) +
   theme_bw()
 
-ggsave(file.path(outputs_veg_dir, "veg_props_late_dry_season.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+p_veg_late_dry
+
+ggsave(file.path(outputs_veg_dir, "veg_props_late_dry_season.png"), plot = p_veg_late_dry, 
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -1041,9 +1060,10 @@ ggsave(file.path(outputs_veg_dir, "veg_props_late_dry_season.png"),
 
 ```{r}
 
-veg_props2 %>% filter(season2 == "early wet") %>%
+p_veg_early_wet <- veg_props2 %>% filter(season2 == "early wet") %>%
   ggplot(aes(x = day_frac_bin, y = prop, fill = Veg_class)) +
-  geom_area(colour = "white", linewidth = 0.2) +
+  # show.legend = TRUE keeps keys for classes absent in a season (for the stacked plot)
+  geom_area(colour = "white", linewidth = 0.2, show.legend = TRUE) +
   
   # add lines for sunrise and sunset (day_fraction = 0 and 1)
   geom_vline(xintercept = c(0,1), colour = "black", linetype = "dashed") +
@@ -1061,8 +1081,10 @@ veg_props2 %>% filter(season2 == "early wet") %>%
   scale_fill_manual(values = veg_colours) +
   theme_bw()
 
-ggsave(file.path(outputs_veg_dir, "veg_props_early_wet_season.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+p_veg_early_wet
+
+ggsave(file.path(outputs_veg_dir, "veg_props_early_wet_season.png"), plot = p_veg_early_wet, 
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
@@ -1070,9 +1092,10 @@ ggsave(file.path(outputs_veg_dir, "veg_props_early_wet_season.png"),
 
 ```{r}
 
-veg_props2 %>% filter(season2 == "late wet") %>%
+p_veg_late_wet <- veg_props2 %>% filter(season2 == "late wet") %>%
   ggplot(aes(x = day_frac_bin, y = prop, fill = Veg_class)) +
-  geom_area(colour = "white", linewidth = 0.2) +
+  # show.legend = TRUE keeps keys for classes absent in a season (for the stacked plot)
+  geom_area(colour = "white", linewidth = 0.2, show.legend = TRUE) +
   
   # add lines for sunrise and sunset (day_fraction = 0 and 1)
   geom_vline(xintercept = c(0,1), colour = "black", linetype = "dashed") +
@@ -1090,12 +1113,143 @@ veg_props2 %>% filter(season2 == "late wet") %>%
   scale_fill_manual(values = veg_colours) +
   theme_bw()
 
-ggsave(file.path(outputs_veg_dir, "veg_props_late_wet_season.png"), 
-       width = 150, height = 90, units = "mm", scale = 1.25, dpi = 600)
+p_veg_late_wet
+
+ggsave(file.path(outputs_veg_dir, "veg_props_late_wet_season.png"), plot = p_veg_late_wet, 
+       width = 150, height = 90, units = "mm", scale = 1.25, dpi = figure_dpi)
 
 ```
 
 :::
+
+## Stacked together
+
+```{r}
+#| message: false
+#| fig-width: 12
+#| fig-height: 7
+
+library(patchwork)
+
+# 2x2 grid, filled by row: dry season on top, wet season below
+p_veg_stacked <- p_veg_early_dry + p_veg_late_dry + p_veg_early_wet + p_veg_late_wet +
+  plot_layout(ncol = 2, guides = "collect", axes = "collect") +
+  plot_annotation(title = "Vegetation use across the day") &
+  # drop the individual titles (keeping the subtitles) and use one shared fill scale,
+  # with all classes in the legend (Water only occurs in the late wet season),
+  # so the four legends collect into one
+  labs(title = NULL) &
+  scale_fill_manual("Vegetation class", values = veg_colours, limits = names(veg_colours))
+
+p_veg_stacked
+
+ggsave(file.path(outputs_veg_dir, "veg_props_seasons_stacked.png"), plot = p_veg_stacked,
+       width = 240, height = 140, units = "mm", scale = 1.25, dpi = figure_dpi)
+
+```
+
+## Stacked together for each pig
+
+The same plot for each pig, to see whether the shifts between the sub-seasons happen within pigs, or come from which pigs are tracked in each sub-season. Not every pig was tracked in every sub-season (0 below), so each panel's subtitle gives the number of steps behind it.
+
+```{r}
+
+season2_subtitles <- c("early dry" = "Early dry season (May–July)",
+                       "late dry"  = "Late dry season (Aug–Oct)",
+                       "early wet" = "Early wet season (Nov–Jan)",
+                       "late wet"  = "Late wet season (Feb–April)")
+
+# number of steps for each pig in each sub-season
+pig_all_steps %>%
+  count(name, season2) %>%
+  pivot_wider(names_from = season2, values_from = n, values_fill = 0) %>%
+  select(name, all_of(names(season2_subtitles))) %>%
+  arrange(name) %>%
+  knitr::kable()
+
+```
+
+```{r}
+#| results: asis
+#| message: false
+#| warning: false
+#| fig-width: 12
+#| fig-height: 7
+
+outputs_veg_pig_dir <- file.path(outputs_veg_dir, "by_pig/")
+dir.create(outputs_veg_pig_dir, showWarnings = FALSE, recursive = TRUE)
+
+# the sub-season plot from above, for one pig. Time bins where a class has no fixes
+# are filled with zeros, so the areas drop to zero rather than being interpolated
+# across them (each pig has far fewer fixes than all of the pigs together)
+plot_veg_props_pig <- function(pig_steps, season2_i) {
+
+  steps_i <- pig_steps %>% filter(season2 == season2_i)
+
+  props <- steps_i %>%
+    count(day_frac_bin, Veg_class) %>%
+    complete(day_frac_bin, Veg_class, fill = list(n = 0)) %>%
+    group_by(day_frac_bin) %>%
+    mutate(prop = n / sum(n)) %>%
+    ungroup() %>%
+    mutate(Veg_class = factor(Veg_class, levels = names(veg_colours)))
+
+  p <- ggplot(props, aes(x = day_frac_bin, y = prop, fill = Veg_class)) +
+    geom_area(colour = "white", linewidth = 0.2, show.legend = TRUE) +
+
+    # add lines for sunrise and sunset (day_fraction = 0 and 1)
+    geom_vline(xintercept = c(0, 1), colour = "black", linetype = "dashed") +
+    annotate("text", x = c(0, 1), y = Inf,
+             label = c("Sunrise", "Sunset"),
+             hjust = -0.1, vjust = 2, size = 3.5,
+             colour = "white") +
+
+    scale_y_continuous("Proportion of steps", labels = scales::percent, expand = c(0, 0)) +
+    scale_x_continuous("Day fraction",
+                       limits = c(-0.5, 1.36), breaks = seq(-1, 1.5, by = 0.2),
+                       expand = c(0, 0)) +
+    scale_fill_manual("Vegetation class", values = veg_colours, limits = names(veg_colours)) +
+    coord_cartesian(ylim = c(0, 1)) +
+    labs(subtitle = paste0(season2_subtitles[[season2_i]], ", n = ",
+                           scales::comma(nrow(steps_i)), " steps")) +
+    theme_bw()
+
+  # an empty panel for a sub-season the pig wasn't tracked in (with no legend, as an
+  # empty layer's legend doesn't match the others and wouldn't collect into one)
+  if (nrow(steps_i) == 0) {
+    p <- p +
+      annotate("text", x = 0.5, y = 0.5, label = "Not tracked in this sub-season",
+               colour = "grey40") +
+      guides(fill = "none")
+  }
+
+  p
+}
+
+# one tab per pig, with the same 2x2 grid as above: dry season on top, wet season below
+cat("::: {.panel-tabset}\n\n")
+
+for (pig in sort(unique(pig_all_steps$name))) {
+
+  pig_steps <- pig_all_steps %>% filter(name == pig)
+
+  p_pig <- map(names(season2_subtitles), ~ plot_veg_props_pig(pig_steps, .x)) %>%
+    wrap_plots(ncol = 2) +
+    plot_layout(guides = "collect", axes = "collect") +
+    plot_annotation(title = paste0("Vegetation use across the day: ", pig))
+
+  ggsave(file.path(outputs_veg_pig_dir,
+                   paste0("veg_props_seasons_stacked_", gsub("[^A-Za-z0-9]+", "_", pig), ".png")),
+         plot = p_pig, width = 240, height = 140, units = "mm", scale = 1.25, dpi = figure_dpi)
+
+  # one tab per pig: heading first, then the plot
+  cat("\n\n### ", pig, "\n\n")
+  print(p_pig)
+}
+
+cat("\n\n:::\n")
+
+```
 
 ## Months of the year
 
@@ -1146,7 +1300,7 @@ for (month_i in months) {
     theme_bw()
 
   ggsave(file.path(outputs_veg_dir, paste0("veg_props_", month_labels[which(months == month_i)], ".png")),
-         plot = p, width = 150, height = 90, scale = 1.25, units = "mm", dpi = 600)
+         plot = p, width = 150, height = 90, scale = 1.25, units = "mm", dpi = figure_dpi)
 
   # one tab per habitat: heading first, then the plot
   cat("\n\n#### ", month_labels[which(months == month_i)], "\n\n")
@@ -1244,7 +1398,7 @@ for (veg_col in veg_cols) {
     theme(legend.position = "right")
 
   ggsave(file.path(outputs_veg_dir, paste0(veg_col, "_months.png")),
-         plot = p, width = 150, height = 90, scale = 1.25, units = "mm", dpi = 600)
+         plot = p, width = 150, height = 90, scale = 1.25, units = "mm", dpi = figure_dpi)
 
   # one tab per habitat: heading first, then the plot
   cat("\n\n#### ", veg_label, "\n\n")
@@ -1316,7 +1470,7 @@ for (veg_col in veg_cols) {
     theme(legend.position = "right")
 
   ggsave(file.path(outputs_veg_dir, paste0(veg_col, "_max_temp_bins.png")),
-         plot = p, width = 150, height = 90, scale = 1.25, units = "mm", dpi = 600)
+         plot = p, width = 150, height = 90, scale = 1.25, units = "mm", dpi = figure_dpi)
 
   # one tab per habitat: heading first, then the plot
   cat("\n\n#### ", veg_label, "\n\n")
@@ -1384,7 +1538,7 @@ for (veg_col in veg_cols) {
     theme(legend.position = "right")
 
   ggsave(file.path(outputs_veg_dir, paste0(veg_col, "_min_temp_bins.png")),
-         plot = p, width = 150, height = 90, scale = 1.25, units = "mm", dpi = 600)
+         plot = p, width = 150, height = 90, scale = 1.25, units = "mm", dpi = figure_dpi)
 
   # one tab per habitat: heading first, then the plot
   cat("\n\n#### ", veg_label, "\n\n")
@@ -1452,7 +1606,7 @@ for (veg_col in veg_cols) {
     theme(legend.position = "right")
 
   ggsave(file.path(outputs_veg_dir, paste0(veg_col, "_rainfall_bins.png")),
-         plot = p, width = 150, height = 90, scale = 1.25, units = "mm", dpi = 600)
+         plot = p, width = 150, height = 90, scale = 1.25, units = "mm", dpi = figure_dpi)
 
   # one tab per habitat: heading first, then the plot
   cat("\n\n#### ", veg_label, "\n\n")
@@ -1520,7 +1674,7 @@ for (veg_col in veg_cols) {
     theme(legend.position = "right")
 
   ggsave(file.path(outputs_veg_dir, paste0(veg_col, "_solar_exp_bins.png")),
-         plot = p, width = 150, height = 90, scale = 1.25, units = "mm", dpi = 600)
+         plot = p, width = 150, height = 90, scale = 1.25, units = "mm", dpi = figure_dpi)
 
   # one tab per habitat: heading first, then the plot
   cat("\n\n#### ", veg_label, "\n\n")
@@ -1544,28 +1698,12 @@ These analyses look at how the pigs selection of vegetation classes changes due 
 
 # weather variables are binned with bin_weather(), defined in the step length median and quantiles chunk
 
-# one tab per weather variable, with a facet per vegetation class
-cat("::: {.panel-tabset}\n\n")
-
-for (var in halfhourly_weather_vars) {
-
-  is_continuous <- is.numeric(pig_all_steps[[var]]) &&
-    n_distinct(pig_all_steps[[var]], na.rm = TRUE) > 10
-
-  bin_summary <- pig_all_steps %>%
-    mutate(weather_bin = bin_weather(.data[[var]])) %>%
-    filter(!is.na(weather_bin)) %>%
-    select(all_of(var), weather_bin, all_of(veg_cols)) %>%
-    pivot_longer(all_of(veg_cols), names_to = "veg_col", values_to = "in_veg") %>%
-    group_by(veg_col, weather_bin) %>%
-    summarise(
-      # plot continuous variables at the median value of each bin
-      weather_x = if (is_continuous) median(.data[[var]]) else NA,
-      n = sum(!is.na(in_veg)),
-      k = sum(in_veg, na.rm = TRUE),
-      .groups = "drop"
-    ) %>%
-    filter(n > 50) %>% # how many fixes per bin? (to avoid bins with very few fixes)
+# proportion of fixes in each vegetation class per weather bin (and per any other
+# grouping variables given), with Wilson 95% intervals
+veg_prop_summary <- function(steps_long, ...) {
+  steps_long %>%
+    group_by(veg_col, weather_bin, ...) %>%
+    summarise(n = n(), k = sum(in_veg), .groups = "drop") %>%
     mutate(
       p      = k / n,
       centre = (p + z^2 / (2 * n)) / (1 + z^2 / n),
@@ -1574,24 +1712,74 @@ for (var in halfhourly_weather_vars) {
       upper  = pmin(1, centre + half),
       veg_label = gsub("_", " ", sub("^veg_", "", veg_col)) %>% stringr::str_to_sentence()
     )
+}
+
+# one tab per weather variable, with a facet per vegetation class
+cat("::: {.panel-tabset}\n\n")
+
+for (var in halfhourly_weather_vars) {
+
+  is_continuous <- is.numeric(pig_all_steps[[var]]) &&
+    n_distinct(pig_all_steps[[var]], na.rm = TRUE) > 10
+
+  # the bins are set from all the fixes, so they are the same for each season and pig
+  steps_binned <- pig_all_steps %>%
+    mutate(weather_bin = bin_weather(.data[[var]])) %>%
+    filter(!is.na(weather_bin))
+
+  # plot continuous variables at the median value of each bin
+  bin_x <- steps_binned %>%
+    group_by(weather_bin) %>%
+    summarise(weather_x = if (is_continuous) median(.data[[var]]) else NA_real_)
+
+  steps_long <- steps_binned %>%
+    select(id, season, weather_bin, all_of(veg_cols)) %>%
+    pivot_longer(all_of(veg_cols), names_to = "veg_col", values_to = "in_veg") %>%
+    filter(!is.na(in_veg))
+
+  # how many fixes per bin? (to avoid bins with very few fixes)
+  props_all <- veg_prop_summary(steps_long) %>%
+    filter(n > 50) %>% left_join(bin_x, by = "weather_bin")
+  props_season <- veg_prop_summary(steps_long, season) %>%
+    filter(n > 50) %>% left_join(bin_x, by = "weather_bin")
+  # the 'raw' data: each pig's proportion of fixes in each bin and season
+  # (the fixes themselves are 0 or 1, so would only sit on two lines)
+  props_pig <- veg_prop_summary(steps_long, season, id) %>%
+    filter(n >= 20) %>% left_join(bin_x, by = "weather_bin")
 
   # continuous variables on a continuous axis, categories on a discrete axis
-  if (is_continuous) {
-    p <- ggplot(bin_summary, aes(x = weather_x))
-  } else {
-    p <- ggplot(bin_summary, aes(x = weather_bin))
-  }
+  x_aes <- if (is_continuous) aes(x = weather_x) else aes(x = weather_bin)
+  # spread the pig points a little so they don't all sit on top of each other
+  jitter_width <- if (is_continuous) 0.01 * diff(range(bin_x$weather_x)) else 0.15
 
-  p <- p +
-    geom_ribbon(aes(ymin = lower, ymax = upper, group = 1),
+  p <- ggplot(mapping = x_aes) +
+    geom_point(data = props_pig, aes(y = p, colour = season),
+               alpha = 0.25, size = 0.8, show.legend = FALSE,
+               position = position_jitter(width = jitter_width, height = 0, seed = 1)) +
+    # 95% intervals for each season, then for all fixes
+    geom_ribbon(data = props_season,
+                aes(ymin = lower, ymax = upper, fill = season, colour = season, group = season),
+                alpha = 0.25, linewidth = 0.15, show.legend = FALSE) +
+    geom_ribbon(data = props_all, aes(ymin = lower, ymax = upper, group = 1),
                 alpha = 0.25, colour = alpha("black", 0.75), linewidth = 0.15) +
-    geom_line(aes(y = p, group = 1)) +
-    geom_point(aes(y = p), size = 1) +
+    # mean for each season, then for all fixes
+    geom_line(data = props_season, aes(y = p, colour = season, group = season)) +
+    geom_point(data = props_season, aes(y = p, colour = season), size = 1) +
+    geom_line(data = props_all, aes(y = p, colour = "all", group = 1)) +
+    geom_point(data = props_all, aes(y = p, colour = "all"), size = 1) +
     facet_wrap(~ veg_label, scales = "free_y") +
+    scale_colour_manual(NULL, values = c(season_colours, all = "black"),
+                        breaks = c("dry", "wet", "all"),
+                        labels = c("Dry season", "Wet season", "All fixes")) +
+    scale_fill_manual(values = season_colours, guide = "none") +
     scale_y_continuous("Proportion of fixes") +
     coord_cartesian(ylim = c(0, 1)) +
     labs(title = weather_label(var), x = weather_label(var)) +
-    theme_bw()
+    theme_bw() +
+    theme(legend.position = "bottom")
+
+  ggsave(file.path(outputs_veg_dir, paste0("veg_halfhourly_", var, ".png")),
+         plot = p, width = 180, height = 140, scale = 1.25, units = "mm", dpi = figure_dpi)
 
   # one tab per weather variable: heading first, then the plot
   cat("\n\n## ", var, "\n\n")

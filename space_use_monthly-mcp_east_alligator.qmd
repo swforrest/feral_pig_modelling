@@ -794,6 +794,10 @@ period_hr_map <- function(hr_sf, pts_sf, title) {
                      options = layersControlOptions(collapsed = FALSE))
 }
 
+# season colours, used in all of the scripts: the middle of the dry and wet ramps below
+season_colours <- c(dry = "#FF973D", wet = "#5CB7FF")
+season_labels  <- c(dry = "Dry season", wet = "Wet season")
+
 # colours of the periods for the static maps: dry periods in yellow to red and
 # wet periods in cyan to blue, each in time order. Bright, so they stand out
 # over the satellite imagery
@@ -1418,7 +1422,7 @@ ggplot() +
   geom_line(data = hr_monthly_area_mean,
             aes(x = month_mid, y = area_km2), linewidth = 1) +
   scale_colour_manual(values = pig_colours, guide = "none") +
-  scale_fill_manual("Season", values = c("dry" = "orange", "wet" = "blue")) +
+  scale_fill_manual("Season", values = season_colours, labels = season_labels) +
   scale_x_date("", date_breaks = "2 months", date_labels = "%b\n%Y") +
   scale_y_continuous(expression("Area (km"^2*")")) +
   coord_cartesian(expand = FALSE, ylim = c(0,20)) +

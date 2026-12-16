@@ -35,8 +35,39 @@ library(tidyverse)
 packages <- c("amt", "lubridate", 
               "SDLfilter", "sf",
               "terra", "suncalc",
-              "beepr", "tictoc")
+              "beepr", "tictoc",
+              "patchwork", "ggarrange")
 walk(packages, require, character.only = T)
+
+```
+
+# Plot colours
+
+The colours of the seasons and vegetation classes, which are the same in all of the scripts so that the figures are consistent.
+
+```{r}
+#| label: plot_colours
+
+# seasons, matching the seasonal home range maps in the space use script
+season_colours <- c(dry = "#FF973D", wet = "#5CB7FF")
+season_labels  <- c(dry = "Dry season", wet = "Wet season")
+
+# vegetation classes after recoding, ordered so similar classes have similar colours
+veg_colours <- c(
+  "Dry Rainforest"          = "#1B5E3A",  # dark green
+  "Eucalypt Open Forest"    = "#B5772B",  # deep ochre
+  "Eucalypt Woodland"       = "#E0B65C",  # light ochre
+  "Floodplain Sedgeland"    = "#D6E2A3",  # pale yellow-green
+  "Melaleuca Woodland"      = "#A9CCE3",  # light blue
+  "Melaleuca Open Forest"   = "#5B97BF",  # mid blue
+  "Melaleuca Closed Forest" = "#2B5F8A",  # dark blue
+  "Mangrove"                = "#2A9D8F",  # teal
+  "Mudflat"                 = "#8A7968",  # grey-brown
+  "Water"                   = "#264653"   # dark blue-gray"
+)
+
+# original vegetation classes that are dropped or merged into another class by the recoding
+dropped_class_colour <- "red"
 
 ```
 
@@ -1130,8 +1161,8 @@ ggplot() +
   scale_fill_viridis_d("Vegetation Class") + #option = "H"
   scale_colour_manual(
     "Season",
-    values = c("wet" = "skyblue", "dry" = "orange"),
-    labels = c("wet" = "Wet season", "dry" = "Dry season")) +
+    values = season_colours,
+    labels = season_labels) +
   theme_bw() + 
   theme(legend.position = "right") 
 
@@ -1183,14 +1214,14 @@ pig_all_steps_covs <- bind_cols(pig_all_steps, landcover_vals)
 #            position = "dodge") +
 #   scale_fill_manual(
 #     "Season",
-#     values = c("wet" = "skyblue", "dry" = "orange"),
-#     labels = c("wet" = "Wet season", "dry" = "Dry season")) +
+#     values = season_colours,
+#     labels = season_labels) +
 #   scale_y_discrete("Vegetation Class") +
 #   scale_x_continuous("Pig GPS locations") +
 #   theme_bw() +
 #   theme(legend.position = "none")
 
-pig_all_steps_covs %>%
+landcover_seasonal_prop <- pig_all_steps_covs %>%
   count(Veg_class, season) %>%
   group_by(season) %>%
   mutate(prop = n / sum(n)) %>%
@@ -1200,8 +1231,8 @@ pig_all_steps_covs %>%
            colour = "black") +
   scale_fill_manual(
     "Season",
-    values = c("wet" = "skyblue", "dry" = "orange"),
-    labels = c("wet" = "Wet season", "dry" = "Dry season")) +
+    values = season_colours,
+    labels = season_labels) +
   scale_y_discrete("Vegetation Class") +
   scale_x_continuous("Proportion of season's locations", labels = scales::percent) +
   theme_bw() +
@@ -1211,6 +1242,8 @@ pig_all_steps_covs %>%
     legend.justification = c("right", "top"),
     legend.background = element_rect(fill = alpha("white", 0.7), colour = NA)
   )
+
+landcover_seasonal_prop
 
 ggsave("outputs/east_alligator_habitat_use_seasonal.png",
        width = 260, height = 150, units = "mm", scale = 0.75, dpi = 1000)
@@ -1261,6 +1294,10 @@ recode_df <- data.frame(
           "Floodplain Sedgeland",
           "Dry Rainforest")
 )
+
+# original classes that are dropped or merged into another class
+landcover_dropped_classes <- recode_df %>% filter(old != new) %>% pull(old)
+landcover_dropped_classes
 
 ```
 
@@ -1357,7 +1394,6 @@ terra::writeRaster(landcover_dummy, "mapping/landcover_dummy_east_alligator.tif"
 
 ```
 
-
 ## Extract landcover values at the pig locations
 
 ```{r}
@@ -1389,6 +1425,95 @@ pig_all_steps_covs %>%
 
 ```
 
+### Recoded frequency that they occur in the data?
+
+```{r}
+
+landcover_seasonal_prop_recode <- pig_all_steps_covs %>%
+  count(Veg_class, season) %>%
+  group_by(season) %>%
+  mutate(prop = n / sum(n)) %>%
+  ungroup() %>%
+  ggplot(aes(y = Veg_class, x = prop, fill = season)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7,
+           colour = "black") +
+  scale_fill_manual(
+    "Season",
+    values = season_colours,
+    labels = season_labels) +
+  scale_y_discrete("Vegetation Class") +
+  scale_x_continuous("Proportion of season's locations", labels = scales::percent) +
+  theme_bw() +
+  theme(
+    legend.position = "inside",
+    legend.position.inside = c(0.95, 0.95),
+    legend.justification = c("right", "top"),
+    legend.background = element_rect(fill = alpha("white", 0.7), colour = NA)
+  )
+
+landcover_seasonal_prop_recode
+
+ggsave("outputs/east_alligator_habitat_use_seasonal_recoded.png",
+       width = 260, height = 150, units = "mm", scale = 0.75, dpi = 1000)
+
+```
+
+## Stack the original and recoded landcover proportions for comparison
+
+```{r}
+#| message: false
+#| fig-width: 8
+#| fig-height: 10
+
+# the same x limits for both plots, so they can share one x-axis
+landcover_prop_max <- max(landcover_seasonal_prop$data$prop,
+                          landcover_seasonal_prop_recode$data$prop)
+
+# panel heights in proportion to the number of classes, so the bars are the same
+# thickness in both plots
+n_classes_original <- n_distinct(landcover_seasonal_prop$data$Veg_class)
+n_classes_recoded  <- n_distinct(landcover_seasonal_prop_recode$data$Veg_class)
+
+# original classes that are dropped or merged by the recoding in red
+# (as markdown, which ggtext draws)
+red_if_dropped <- function(classes) {
+  if_else(classes %in% landcover_dropped_classes,
+          paste0("<span style='color:", dropped_class_colour, "'>", classes, "</span>"),
+          classes)
+}
+
+landcover_seasonal_prop_stacked <-
+  (landcover_seasonal_prop +
+     labs(subtitle = paste0("Original vegetation classes (<span style='color:",
+                            dropped_class_colour, "'>red</span>: dropped or merged in the recoding)"))) /
+  (landcover_seasonal_prop_recode + labs(subtitle = "Recoded vegetation classes")) +
+  plot_layout(heights = c(n_classes_original, n_classes_recoded),
+              guides = "collect", axes = "collect") &
+  # classes in alphabetical order from the top (no axis title, as the subtitles say
+  # what they are), and bars starting at the axis
+  scale_y_discrete(NULL, limits = rev, labels = red_if_dropped) &
+  scale_x_continuous("Proportion of the season's locations", labels = scales::percent,
+                     limits = c(0, landcover_prop_max),
+                     expand = expansion(mult = c(0, 0.03))) &
+  # one legend for both, in the same order as the bars (wet above dry), and the
+  # season is already in the labels
+  guides(fill = guide_legend(title = NULL, reverse = TRUE)) &
+  # subtitles aligned to the left edge of the figure, and no gridlines along the classes
+  theme(legend.position = "bottom",
+        plot.title.position = "plot",
+        plot.subtitle = ggtext::element_markdown(margin = margin(b = 5.5)),
+        axis.text.y = ggtext::element_markdown(hjust = 1, margin = margin(r = 2.2)),
+        panel.grid.major.y = element_blank(),
+        panel.grid.minor = element_blank())
+
+landcover_seasonal_prop_stacked
+
+ggsave("outputs/east_alligator_habitat_use_seasonal_original_vs_recoded.png",
+       plot = landcover_seasonal_prop_stacked,
+       width = 200, height = 250, units = "mm", scale = 0.75, dpi = 1000)
+
+```
+
 ### Plot the vegetation classes with the data
 
 ```{r}
@@ -1400,11 +1525,11 @@ ggplot() +
   geom_raster(data = landcover_rast_merged_df, 
               aes(x=x, y=y, fill = Veg_class)) +
   coord_sf() +
-  scale_fill_viridis_d("Vegetation") +
+  scale_fill_manual("Vegetation", values = veg_colours, breaks = names(veg_colours)) +
   scale_colour_manual(
     "Season",
-    values = c("wet" = "skyblue", "dry" = "orange"),
-    labels = c("wet" = "Wet season", "dry" = "Dry season")) +
+    values = season_colours,
+    labels = season_labels) +
   theme_bw() +
   theme(legend.position = "right")
 
@@ -1418,17 +1543,80 @@ ggplot() +
           aes(x = x1_, y = y1_, colour = season),
           size = 0.1, alpha = 0.25) + 
   coord_sf() +
-  scale_fill_viridis_d("Vegetation") +
+  scale_fill_manual("Vegetation", values = veg_colours, breaks = names(veg_colours)) +
   scale_colour_manual(
     "Season",
-    values = c("wet" = "skyblue", "dry" = "orange"),
-    labels = c("wet" = "Wet season", "dry" = "Dry season")) +
+    values = season_colours,
+    labels = season_labels) +
   guides(colour = guide_legend(override.aes = list(size = 2, alpha = 1))) +
   theme_bw() +
   theme(legend.position = "right")
 
 ggsave("outputs/east_alligator_landcover_combined_wGPS.png",
        width = 250, height = 150, units = "mm", scale = 1, dpi = 600)
+
+```
+
+### Map the original and recoded vegetation classes
+
+The original vegetation classes (top) and the recoded classes (bottom), with the original classes that are dropped or merged into another class in red. Rather than every GPS location, which would cover the classes, the outlines are each pig's 95% MCP (excluding the 5% of locations furthest from its centroid, as in the space use script), to show where the data is.
+
+```{r}
+#| fig-width: 8
+#| fig-height: 8.5
+
+landcover_rast_df <- as.data.frame(landcover_rast, xy = TRUE, na.rm = TRUE)
+
+# the original classes keep their recoded colour, apart from those that are dropped
+# or merged into another class, which are red
+original_classes <- sort(unique(as.character(landcover_rast_df$Veg_class)))
+original_colours <- set_names(
+  if_else(original_classes %in% landcover_dropped_classes,
+          dropped_class_colour, unname(veg_colours[original_classes])),
+  original_classes)
+
+# one legend for both maps, in alphabetical order: the recoded classes and the original
+# classes that are dropped or merged (in red)
+map_breaks  <- sort(c(names(veg_colours), intersect(original_classes, landcover_dropped_classes)))
+map_colours <- c(veg_colours, original_colours[setdiff(map_breaks, names(veg_colours))])
+
+# 95% MCP of each pig's locations, as in the space use script
+pig_mcp_sf <- pig_all_steps %>%
+  nest(data = -name) %>%
+  mutate(mcp = map(data, ~ make_track(.x, x1_, y1_, t1_, crs = 3112) %>%
+                     hr_mcp(levels = 0.95) %>%
+                     hr_isopleths())) %>%
+  dplyr::select(name, mcp) %>%
+  unnest(mcp) %>%
+  st_as_sf(crs = 3112)
+
+landcover_map <- function(landcover_df, subtitle) {
+  ggplot() +
+    # show.legend = TRUE keeps the legend keys of classes that aren't in this layer,
+    # so the two maps' legends are the same and collect into one
+    geom_raster(data = landcover_df, aes(x = x, y = y, fill = Veg_class), show.legend = TRUE) +
+    # a white line under each outline so they show on the dark classes too
+    geom_sf(data = pig_mcp_sf, fill = NA, colour = "white", linewidth = 0.8) +
+    geom_sf(data = pig_mcp_sf, fill = NA, colour = "black", linewidth = 0.3) +
+    scale_fill_manual("Vegetation class", values = map_colours,
+                      breaks = map_breaks, limits = map_breaks) +
+    coord_sf(expand = FALSE) +
+    labs(subtitle = subtitle, x = NULL, y = NULL) +
+    theme_bw()
+}
+
+landcover_maps_stacked <-
+  landcover_map(landcover_rast_df, "Original vegetation classes") /
+  landcover_map(landcover_rast_merged_df, "Recoded vegetation classes") +
+  plot_layout(guides = "collect", axes = "collect") +
+  plot_annotation(caption = paste0("Red: original classes dropped or merged into another class in the recoding\n",
+                                   "Outlines: 95% MCP of each pig's GPS locations"))
+
+landcover_maps_stacked
+
+ggsave("outputs/east_alligator_landcover_original_vs_recoded_map.png",
+       plot = landcover_maps_stacked,
+       width = 200, height = 210, units = "mm", scale = 1, dpi = 600)
 
 ```
 
