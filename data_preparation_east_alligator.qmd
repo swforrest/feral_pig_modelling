@@ -95,37 +95,43 @@ pig_gps %>% arrange(`Device Name`)
 
 ```{r}
 
-name_map <- c(
-  "159094" = "Duane",
-  "159096" = "Chief",
-  "158997" = "Miss Piggy",
-  "159086" = "Half Pint",
-  "159088" = "Razorback",
-  "159089" = "Johns",
-  "159003" = "Knocknee",
-  "159087" = "King David",
-  "159083" = "Unknown1",
-  "159091" = "Collingwood",
-  "159085" = "The Big Mann",
-  "159095" = "Doris",
-  "152648" = "Spot",
-  "152641" = "Brook",
-  "159005" = "Puncture",
-  "152638" = "Betty",
-  "159010" = "Isaac",
-  "152643" = "Dora the Explorer",
-  "159007" = "Bond",
-  "152646" = "Unknown2",
-  "159497" = "Big Bertha",
-  "159489" = "Mr Stinky",
-  "159491" = "Darren",
-  "159493" = "Porky",
-  "159496" = "Calvin",
-  "159490" = "Rosie",
-  "111"    = "Man Named Sue",
-  "159495" = "Andrew",
-  "159492" = "Harry",
-  "159494" = "Olivia"
+# the name and index number of the pig wearing each collar. The index is used in place
+# of the name in the plots and maps of all the scripts (the analysis still uses the
+# names). The pigs in the East Alligator area are numbered in the order their collars
+# started (then by name); the pigs elsewhere, which are cropped out below, are numbered
+# after them
+pig_lookup <- tribble(
+  ~id,      ~name,               ~pig_id,
+  "158997", "Miss Piggy",         1L,
+  "159089", "Johns",              2L,
+  "159091", "Collingwood",        3L,
+  "159087", "King David",         4L,
+  "159088", "Razorback",          5L,
+  "159083", "Unknown1",           6L,
+  "159003", "Knocknee",           7L,
+  "159096", "Chief",              8L,
+  "159086", "Half Pint",          9L,
+  "159094", "Duane",             10L,
+  "152648", "Spot",              11L,
+  "159095", "Doris",             12L,
+  "152641", "Brook",             13L,
+  "159085", "The Big Mann",      14L,
+  "159005", "Puncture",          15L,
+  "159010", "Isaac",             16L,
+  "152638", "Betty",             17L,
+  "152643", "Dora the Explorer", 18L,
+  "159007", "Bond",              19L,
+  "152646", "Unknown2",          20L,
+  "159497", "Big Bertha",        21L,
+  "159489", "Mr Stinky",         22L,
+  "159491", "Darren",            23L,
+  "159493", "Porky",             24L,
+  "159496", "Calvin",            25L,
+  "159490", "Rosie",             26L,
+  "111",    "Man Named Sue",     27L,
+  "159495", "Andrew",            28L,
+  "159492", "Harry",             29L,
+  "159494", "Olivia",            30L
 )
 
 pig_gps <- pig_gps %>%  
@@ -133,7 +139,8 @@ pig_gps <- pig_gps %>%
   arrange(`Date & Time [Local]`, .by_group = T) %>% 
   distinct(.keep_all = T) %>%
   mutate(id = `Device ID`,
-         name = name_map[as.character(`Device ID`)],
+         name = pig_lookup$name[match(as.character(`Device ID`), pig_lookup$id)],
+         pig_id = pig_lookup$pig_id[match(as.character(`Device ID`), pig_lookup$id)],
          `Date & Time [Local]` = with_tz(`Date & Time [GMT]`, 
                                          tzone = "Australia/Darwin"), # i think it's already in Darwin time
          # `Date & Time [Local]` = force_tz(`Date & Time [GMT]`, tzone = "Australia/Darwin"),
@@ -151,7 +158,7 @@ pig_gps <- pig_gps %>%
 
 ```{r}
 
-pig_gps_cols <- pig_gps %>% dplyr::select(id, name, time, lon, lat, n_sat, temp) 
+pig_gps_cols <- pig_gps %>% dplyr::select(id, name, pig_id, time, lon, lat, n_sat, temp) 
 # attr(pig_gps_cols$time, "tzone") <- "Australia/Darwin"
 tz(pig_gps_cols$time)
 
@@ -206,10 +213,10 @@ pig_all <- pig_all %>% arrange(id, t_)
 
 # plot the data spatially coloured by ID
 pig_all %>%
-  ggplot(aes(x = x_, y = y_, colour = name)) +
+  ggplot(aes(x = x_, y = y_, colour = factor(pig_id))) +
   geom_point(alpha = 0.5, size = 1) + 
   coord_fixed() +
-  scale_colour_viridis_d() +
+  scale_colour_viridis_d("Pig") +
   theme_classic()
 
 # coloured by the number of satellites
@@ -238,7 +245,7 @@ pig_all_nested_steps <- pig_all_nested %>%
 pig_all_steps <- pig_all_nested_steps %>% 
   amt::select(id, steps) %>% 
   amt::unnest(cols = steps) %>% 
-  relocate(c(name, n_sat), .before = id) %>% 
+  relocate(c(name, pig_id, n_sat), .before = id) %>% 
   mutate(dt_min = as.numeric(difftime(t2_, t1_, units = "mins")),
          dt_hour = as.numeric(difftime(t2_, t1_, units = "hours"))) %>% 
   filter(dt_min > 20)
@@ -387,15 +394,15 @@ Some pigs appear to drop their collars or die, so we'll trim those parts of the 
 
 ```{r}
 
-pig_ids <- unique(pig_all_steps$name)
+pig_ids <- sort(unique(pig_all_steps$pig_id))
 
 for(i in 1:length(pig_ids)) {
 
-  plot <- pig_all_steps %>% filter(name == pig_ids[i]) %>% 
+  plot <- pig_all_steps %>% filter(pig_id == pig_ids[i]) %>% 
     ggplot(aes(x = t1_, y = sl_)) +
     
     geom_path() +
-    labs(title = paste0(pig_ids[i]),
+    labs(title = paste0("Pig ", pig_ids[i]),
          x = "Time",
          y = "Step length (m)") +
     theme_bw()
@@ -406,9 +413,9 @@ for(i in 1:length(pig_ids)) {
 
 ```
 
-Betty, Brook, Unknown 1 and Doris all appear to go stationary. We'll find where they stop moving and filter out those parts.
+Pigs 6, 12, 13 and 17 all appear to go stationary. We'll find where they stop moving and filter out those parts.
 
-### Betty \~ 24th Feb 2026
+### Pig 17 \~ 24th Feb 2026
 
 ```{r}
 
@@ -419,14 +426,14 @@ pig_all_steps %>% filter(name == "Betty" &
   
   ggplot(aes(x = t1_, y = sl_)) +
   geom_path() +
-  labs(title = "Betty",
+  labs(title = "Pig 17",
        x = "Time",
        y = "Step length (m)") +
   theme_bw()
 
 ```
 
-### Brook \~ 12th Feb 2026
+### Pig 13 \~ 12th Feb 2026
 
 ```{r}
 
@@ -437,14 +444,14 @@ pig_all_steps %>% filter(name == "Brook" &
   
   ggplot(aes(x = t1_, y = sl_)) +
   geom_path() +
-  labs(title = "Brook",
+  labs(title = "Pig 13",
        x = "Time",
        y = "Step length (m)") +
   theme_bw()
 
 ```
 
-### Unknown1 \~ 30th April 2026
+### Pig 6 \~ 30th April 2026
 
 The jitter patterns appear to still have a daily cycle, so it might just be really restricted movement..? Keep for now.
 
@@ -457,14 +464,14 @@ pig_all_steps %>% filter(name == "Unknown1" &
   
   ggplot(aes(x = t1_, y = sl_)) +
   geom_path() +
-  labs(title = "Unknown1",
+  labs(title = "Pig 6",
        x = "Time",
        y = "Step length (m)") +
   theme_bw()
 
 ```
 
-### Doris \~ 10th March 2026
+### Pig 12 \~ 10th March 2026
 
 ```{r}
 
@@ -475,7 +482,7 @@ pig_all_steps %>% filter(name == "Doris" &
   
   ggplot(aes(x = t1_, y = sl_)) +
   geom_path() +
-  labs(title = "Doris",
+  labs(title = "Pig 12",
        x = "Time",
        y = "Step length (m)") +
   theme_bw()
@@ -503,15 +510,15 @@ pig_all_steps <- pig_all_steps %>%
 
 ```{r}
 
-pig_ids <- unique(pig_all_steps$name)
+pig_ids <- sort(unique(pig_all_steps$pig_id))
 
 for(i in 1:length(pig_ids)) {
 
-  plot <- pig_all_steps %>% filter(name == pig_ids[i]) %>% 
+  plot <- pig_all_steps %>% filter(pig_id == pig_ids[i]) %>% 
     ggplot(aes(x = t1_, y = sl_)) +
     
     geom_path() +
-    labs(title = paste0(pig_ids[i]),
+    labs(title = paste0("Pig ", pig_ids[i]),
          x = "Time",
          y = "Step length (m)") +
     theme_bw()
@@ -527,12 +534,12 @@ for(i in 1:length(pig_ids)) {
 ```{r}
 
 pig_all_steps %>% 
-  ggplot(aes(x = t1_, y = name, colour = name)) +
+  ggplot(aes(x = t1_, y = factor(pig_id), colour = factor(pig_id))) +
   geom_point(alpha = 0.5, size = 1) + 
   scale_colour_viridis_d() +
   scale_y_discrete(limits = rev) +
   theme_classic() +
-  labs(x = "Date", y = "Pig ID") +
+  labs(x = "Date", y = "Pig") +
   theme(legend.position = "none") 
 
 ggsave("outputs/east_alligator_pig_timeline.png", 

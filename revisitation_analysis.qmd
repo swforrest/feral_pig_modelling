@@ -74,6 +74,29 @@ pig_all_steps <- pig_all_steps %>%
 
 ```
 
+## Pig numbers
+
+Each pig has a number (`pig_id`, set alongside the names in the data preparation script), which is used in place of its name in the plots, tables and maps. The analysis still uses the names, so the saved results are unaffected.
+
+```{r}
+
+pig_index <- pig_all_steps %>%
+  distinct(name, pig_id) %>%
+  arrange(pig_id)
+
+# "Pig 1", "Pig 2", ... for a vector of pig names
+pig_label <- function(name, prefix = "Pig ") {
+  paste0(prefix, pig_index$pig_id[match(name, pig_index$name)])
+}
+
+# the same as a factor in numeric order (Pig 1, Pig 2, ... Pig 10) rather than
+# alphabetical (Pig 1, Pig 10, Pig 11, ... Pig 2), for tables, facets and axes
+pig_factor <- function(name, prefix = "Pig ") {
+  factor(pig_label(name, prefix), levels = pig_label(pig_index$name, prefix))
+}
+
+```
+
 # Revisitation analysis
 
 We use the revisitation framework of @Bracis2018-ny, implemented in the `recurse` package. For a location of interest (either every GPS fix, or a set of chosen locations such as grid cells or sites), a circle of radius $R$ is drawn around it, and the trajectory is followed through time to find each time it crosses into and out of the circle. The entrance and exit times are found by assuming linear movement at a constant speed between the fixes inside and outside the circle. This gives, for every location:
@@ -452,7 +475,7 @@ identify_sites <- function(fix_rec_pig, site_quantile, cluster_dist, min_fixes) 
               .groups = "drop") %>%
     filter(n_fixes >= min_fixes) %>%
     arrange(desc(max_revisits)) %>%
-    mutate(site_id = paste0(name, " ", row_number())) %>%
+    mutate(site_id = paste0(pig_label(name), " site ", row_number())) %>%
     select(site_id, owner = name, x, y, n_fixes, max_revisits, veg_class)
 }
 
@@ -551,7 +574,7 @@ plot_revisit_hist <- function(fix_rec) {
   ggplot(fix_rec, aes(x = revisits)) +
     geom_histogram(bins = 40, fill = "grey30") +
     scale_x_log10() +
-    facet_wrap(~ name, scales = "free_y", ncol = 4) +
+    facet_wrap(~ pig_factor(name), scales = "free_y", ncol = 4) +
     labs(x = paste0("Revisits (", radius, " m radius, log scale)"), y = "Number of fixes") +
     theme_bw() +
     theme(strip.text = element_text(size = 7))
@@ -681,7 +704,7 @@ site_popup <- function(sites_sf) {
   with(sites_sf, paste0(
     "<b>Site: ", site_id, "</b>",
     "<br>Vegetation: ", veg_class,
-    "<br>Visits by ", owner, ": ", n_visits,
+    "<br>Visits by ", pig_label(owner), ": ", n_visits,
     "<br>Total time: ", round(total_residence_h / 24, 1), " days",
     "<br>Median visit: ", round(median_duration_h, 1), " h",
     "<br>Median return interval: ", round(median_return_d, 1), " days",
@@ -719,20 +742,20 @@ revisit_surface_map <- function(grid_cells, pop_grid, sites_info) {
                    opacity = 0.8, method = "ngb", project = TRUE, group = all_group) %>%
     add_sites(sites_sf, all_group)
 
-  pigs <- sort(unique(grid_cells$name))
+  pigs <- intersect(pig_index$name, grid_cells$name)
   for (p in pigs) {
     m <- m %>%
       addRasterImage(grid_to_rast(filter(grid_cells, name == p), "revisits"),
                      colors = pal, opacity = 0.8, method = "ngb",
-                     project = TRUE, group = p) %>%
-      add_sites(filter(sites_sf, owner == p), p)
+                     project = TRUE, group = pig_label(p)) %>%
+      add_sites(filter(sites_sf, owner == p), pig_label(p))
   }
 
   m %>%
     addLegend(position = "bottomright", pal = pal,
               values = c(grid_cells$revisits, pop_grid$total_revisits),
               title = paste0("Revisits<br>(", radius, " m radius)")) %>%
-    addLayersControl(baseGroups = c(all_group, pigs),
+    addLayersControl(baseGroups = c(all_group, pig_label(pigs)),
                      options = layersControlOptions(collapsed = FALSE))
 }
 
@@ -819,7 +842,9 @@ pig_fixes %>%
             end = max(t),
             days = round(as.numeric(difftime(end, start, units = "days")))) %>%
   left_join(gaps %>% count(name, name = "n_gaps"), by = "name") %>%
-  mutate(n_gaps = replace_na(n_gaps, 0))
+  mutate(n_gaps = replace_na(n_gaps, 0)) %>%
+  transmute(pig = pig_factor(name), n_fixes, start, end, days, n_gaps) %>%
+  arrange(pig)
 
 ```
 
@@ -919,8 +944,9 @@ pop_periods <- population_periods(grid_periods, tracked)
 
 tracked %>%
   mutate(tracked_days = round(tracked_h / 24, 1)) %>%
-  select(name, period, tracked_days) %>%
-  pivot_wider(names_from = period, values_from = tracked_days)
+  transmute(pig = pig_factor(name), period, tracked_days) %>%
+  pivot_wider(names_from = period, values_from = tracked_days) %>%
+  arrange(pig)
 
 ```
 
@@ -944,13 +970,16 @@ sites_info <- sites %>%
   left_join(site_use %>%
               group_by(site_id) %>%
               summarise(n_pigs = n_distinct(name),
-                        pigs_visiting = paste(sort(unique(name)), collapse = ", ")),
+                        pigs_visiting = paste(pig_label(intersect(pig_index$name, name)),
+                                              collapse = ", ")),
             by = "site_id")
 
 sites_info %>%
   count(owner, name = "n_sites") %>%
   left_join(sites_info %>% filter(n_pigs > 1) %>% count(owner, name = "n_shared_sites"), by = "owner") %>%
-  mutate(n_shared_sites = replace_na(n_shared_sites, 0))
+  mutate(n_shared_sites = replace_na(n_shared_sites, 0)) %>%
+  transmute(pig = pig_factor(owner), n_sites, n_shared_sites) %>%
+  arrange(pig)
 
 sites_info %>%
   mutate(across(where(is.numeric), ~ round(.x, 2))) %>%

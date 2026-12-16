@@ -90,14 +90,13 @@ head(pig_all)
 
 ## Pig index
 
-Each pig is given a number, which is used in place of its name in the plots and maps. The pigs are numbered in the order their collars started (then by name). The analysis still uses the names, so the saved model fits are unaffected.
+Each pig has a number (`pig_id`), which is used in place of its name in the plots and maps. The numbers are set alongside the names in the data preparation script, so they are the same in every script, and the pigs are numbered in the order their collars started (then by name). The analysis still uses the names, so the saved model fits are unaffected.
 
 ```{r}
 
-pig_index <- pig_all %>%
-  summarise(first_fix = min(t1_, na.rm = TRUE), .by = name) %>%
-  arrange(first_fix, name) %>%
-  mutate(pig_id = row_number())
+pig_index <- pig_all_steps %>%
+  summarise(first_fix = min(t1_, na.rm = TRUE), .by = c(name, pig_id)) %>%
+  arrange(pig_id)
 
 pig_index
 

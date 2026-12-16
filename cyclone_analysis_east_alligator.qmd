@@ -70,11 +70,13 @@ pig_all_steps <- read_csv("data/pigs_east_alligator_steps_covs_20261015.csv")
 pig_all_steps <- pig_all_steps %>% 
   mutate(
     full_name = name,
-    # number the pigs, and order the levels numerically (Pig1, Pig2, ... Pig10)
-    # rather than alphabetically (Pig1, Pig10, Pig11, ... Pig2), so plots and
-    # tables keep that order
-    pig_number = as.numeric(as.factor(full_name)),
-    name = fct_reorder(paste0("Pig", pig_number), pig_number),
+    # use the pig numbers (pig_id, set alongside the names in the data preparation
+    # script, so they are the same in every script) in place of the names, and
+    # order the levels numerically (Pig 1, Pig 2, ... Pig 10) rather than
+    # alphabetically (Pig 1, Pig 10, Pig 11, ... Pig 2), so plots and tables keep
+    # that order
+    pig_number = pig_id,
+    name = fct_reorder(paste0("Pig ", pig_number), pig_number),
     .after = name) %>% 
   mutate(
     t1_  = with_tz(t1_, tzone = "Australia/Darwin"),
@@ -1183,7 +1185,7 @@ period_tracks <- period_sequences %>%
   summarise(do_union = FALSE, .groups = "drop") %>%
   st_cast("LINESTRING")
 
-# sort() of the factor gives the numeric order (Pig1, Pig2, ...)
+# sort() of the factor gives the numeric order (Pig 1, Pig 2, ...)
 mcp_maps <- lapply(as.character(sort(unique(mcp95$name))), function(pig) {
   ggplot() +
     geom_sf(data = period_tracks %>% filter(name == pig),

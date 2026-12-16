@@ -73,6 +73,29 @@ pig_all_steps <- pig_all_steps %>%
 
 ```
 
+## Pig numbers
+
+Each pig has a number (`pig_id`, set alongside the names in the data preparation script), which is used in place of its name in the plots and maps.
+
+```{r}
+
+pig_index <- pig_all_steps %>%
+  distinct(name, pig_id) %>%
+  arrange(pig_id)
+
+# "Pig 1", "Pig 2", ... for a vector of pig names
+pig_label <- function(name, prefix = "Pig ") {
+  paste0(prefix, pig_index$pig_id[match(name, pig_index$name)])
+}
+
+# the same as a factor in numeric order (Pig 1, Pig 2, ... Pig 10) rather than
+# alphabetical (Pig 1, Pig 10, Pig 11, ... Pig 2), for tables, facets and axes
+pig_factor <- function(name, prefix = "Pig ") {
+  factor(pig_label(name, prefix), levels = pig_label(pig_index$name, prefix))
+}
+
+```
+
 ## Create sf object of pig data
 
 ```{r}
@@ -228,7 +251,7 @@ ggplot() +
   geom_vline(xintercept = filtered_shooting_locations$shoot_time, 
              colour = "red", linetype = "dashed", linewidth = 0.25) +
   geom_point(data = pig_all_steps,
-             aes(x = t1_, y = name, colour = name),
+             aes(x = t1_, y = pig_factor(name), colour = pig_factor(name)),
              alpha = 0.5, size = 1) + 
   scale_colour_viridis_d() +
   scale_y_discrete(limits = rev) +
@@ -296,8 +319,9 @@ Here we create a plot that can animate the pig GPS locations through time, and s
 pig_all_steps_sf_wgs84 <- pig_all_steps_sf %>%
   st_transform(crs = 4326)
 
-pal <- colorFactor(viridisLite::viridis(n_distinct(pig_all_steps_sf$name), option = "H"),
-                    domain = pig_all_steps_sf$name)
+# one colour per pig, in pig number order (the same colours as the space use maps)
+pal <- colorFactor(viridisLite::viridis(nrow(pig_index), option = "H"),
+                   levels = pig_index$name)
 
 # addCircleMarkers() draws one SVG element per point, and there are ~246k of
 # them, which locks up the browser (and the VS Code webview in particular).
@@ -609,11 +633,11 @@ pig_map <- leaflet(options = leafletOptions(preferCanvas = TRUE)) %>%
                       fillColor = pal(pig_map_pts$name),
                       fillOpacity = 0.75,
                       radius = 5,
-                      popup = paste0("ID: ", pig_map_pts$name,
+                      popup = paste0(pig_label(pig_map_pts$name),
                                      "<br>Time: ", pig_map_pts$t1_),
                       group = "All fixes") %>%
-  addLegend(position = "bottomright", pal = pal,
-            values = pig_map_pts$name, title = "Pig ID") %>%
+  addLegend(position = "bottomright", colors = pal(pig_index$name),
+            labels = pig_label(pig_index$name), title = "Pig") %>%
   addScaleBar(position = "bottomleft",
               options = scaleBarOptions(imperial = FALSE)) %>%
   addLegend(position = "bottomright", colors = "#e60000",

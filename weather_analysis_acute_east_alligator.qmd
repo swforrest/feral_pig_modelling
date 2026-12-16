@@ -76,6 +76,29 @@ pig_all_steps <- pig_all_steps %>%
 
 ```
 
+## Pig numbers
+
+Each pig has a number (`pig_id`, set alongside the names in the data preparation script), which is used in place of its name in the plots and tables.
+
+```{r}
+
+pig_index <- pig_all_steps %>%
+  distinct(name, pig_id) %>%
+  arrange(pig_id)
+
+# "Pig 1", "Pig 2", ... for a vector of pig names
+pig_label <- function(name, prefix = "Pig ") {
+  paste0(prefix, pig_index$pig_id[match(name, pig_index$name)])
+}
+
+# the same as a factor in numeric order (Pig 1, Pig 2, ... Pig 10) rather than
+# alphabetical (Pig 1, Pig 10, Pig 11, ... Pig 2), for tables, facets and axes
+pig_factor <- function(name, prefix = "Pig ") {
+  factor(pig_label(name, prefix), levels = pig_label(pig_index$name, prefix))
+}
+
+```
+
 ## Drop NAs from weather observations
 
 ```{r}
@@ -1134,7 +1157,8 @@ library(patchwork)
 # 2x2 grid, filled by row: dry season on top, wet season below
 p_veg_stacked <- p_veg_early_dry + p_veg_late_dry + p_veg_early_wet + p_veg_late_wet +
   plot_layout(ncol = 2, guides = "collect", axes = "collect") +
-  plot_annotation(title = "Vegetation use across the day") &
+  plot_annotation(title = paste0("Vegetation use across the day: all ",
+                                  n_distinct(pig_all_steps$name), " pigs")) &
   # drop the individual titles (keeping the subtitles) and use one shared fill scale,
   # with all classes in the legend (Water only occurs in the late wet season),
   # so the four legends collect into one
@@ -1148,9 +1172,9 @@ ggsave(file.path(outputs_veg_dir, "veg_props_seasons_stacked.png"), plot = p_veg
 
 ```
 
-## Stacked together for each pig
+## Stacked together for the pigs tracked in every sub-season
 
-The same plot for each pig, to see whether the shifts between the sub-seasons happen within pigs, or come from which pigs are tracked in each sub-season. Not every pig was tracked in every sub-season (0 below), so each panel's subtitle gives the number of steps behind it.
+Not every pig was tracked in every sub-season (0 below), so the shifts between the sub-seasons above may come partly from which pigs are tracked in each sub-season rather than from pigs changing their vegetation use. Here is the same plot for only the pigs that were tracked in all four sub-seasons. Each panel's subtitle gives the number of steps behind it.
 
 ```{r}
 
@@ -1161,30 +1185,37 @@ season2_subtitles <- c("early dry" = "Early dry season (May–July)",
 
 # number of steps for each pig in each sub-season
 pig_all_steps %>%
-  count(name, season2) %>%
+  count(Pig = pig_factor(name), season2) %>%
   pivot_wider(names_from = season2, values_from = n, values_fill = 0) %>%
-  select(name, all_of(names(season2_subtitles))) %>%
-  arrange(name) %>%
+  select(Pig, all_of(names(season2_subtitles))) %>%
+  arrange(Pig) %>%
   knitr::kable()
+
+# the pigs with steps in all four sub-seasons (in pig number order)
+pigs_all_season2 <- pig_all_steps %>%
+  distinct(name, season2) %>%
+  count(name) %>%
+  filter(n == length(season2_subtitles)) %>%
+  pull(name)
+pigs_all_season2 <- intersect(pig_index$name, pigs_all_season2)
+
+pig_label(pigs_all_season2)
 
 ```
 
 ```{r}
-#| results: asis
 #| message: false
 #| warning: false
 #| fig-width: 12
 #| fig-height: 7
 
-outputs_veg_pig_dir <- file.path(outputs_veg_dir, "by_pig/")
-dir.create(outputs_veg_pig_dir, showWarnings = FALSE, recursive = TRUE)
+# the sub-season plot from above, for a subset of the steps (some of the pigs, or
+# one pig). Time bins where a class has no fixes are filled with zeros, so the
+# areas drop to zero rather than being interpolated across them (one pig has far
+# fewer fixes than all of the pigs together)
+plot_veg_props_season2 <- function(steps, season2_i) {
 
-# the sub-season plot from above, for one pig. Time bins where a class has no fixes
-# are filled with zeros, so the areas drop to zero rather than being interpolated
-# across them (each pig has far fewer fixes than all of the pigs together)
-plot_veg_props_pig <- function(pig_steps, season2_i) {
-
-  steps_i <- pig_steps %>% filter(season2 == season2_i)
+  steps_i <- steps %>% filter(season2 == season2_i)
 
   props <- steps_i %>%
     count(day_frac_bin, Veg_class) %>%
@@ -1214,8 +1245,8 @@ plot_veg_props_pig <- function(pig_steps, season2_i) {
                            scales::comma(nrow(steps_i)), " steps")) +
     theme_bw()
 
-  # an empty panel for a sub-season the pig wasn't tracked in (with no legend, as an
-  # empty layer's legend doesn't match the others and wouldn't collect into one)
+  # an empty panel for a sub-season with no steps (with no legend, as an empty
+  # layer's legend doesn't match the others and wouldn't collect into one)
   if (nrow(steps_i) == 0) {
     p <- p +
       annotate("text", x = 0.5, y = 0.5, label = "Not tracked in this sub-season",
@@ -1226,24 +1257,58 @@ plot_veg_props_pig <- function(pig_steps, season2_i) {
   p
 }
 
-# one tab per pig, with the same 2x2 grid as above: dry season on top, wet season below
-cat("::: {.panel-tabset}\n\n")
-
-for (pig in sort(unique(pig_all_steps$name))) {
-
-  pig_steps <- pig_all_steps %>% filter(name == pig)
-
-  p_pig <- map(names(season2_subtitles), ~ plot_veg_props_pig(pig_steps, .x)) %>%
+# the four sub-seasons in a 2x2 grid, as above: dry season on top, wet season below
+plot_veg_props_season2_grid <- function(steps, title) {
+  map(names(season2_subtitles), ~ plot_veg_props_season2(steps, .x)) %>%
     wrap_plots(ncol = 2) +
     plot_layout(guides = "collect", axes = "collect") +
-    plot_annotation(title = paste0("Vegetation use across the day: ", pig))
+    plot_annotation(title = title)
+}
+
+p_veg_stacked_all_season2 <- plot_veg_props_season2_grid(
+  pig_all_steps %>% filter(name %in% pigs_all_season2),
+  paste0("Vegetation use across the day: the ", length(pigs_all_season2),
+         " pigs tracked in every sub-season"))
+
+p_veg_stacked_all_season2
+
+ggsave(file.path(outputs_veg_dir, "veg_props_seasons_stacked_pigs_all_sub-seasons.png"),
+       plot = p_veg_stacked_all_season2,
+       width = 240, height = 140, units = "mm", scale = 1.25, dpi = figure_dpi)
+
+```
+
+## Stacked together for each pig
+
+The same plot for each pig, to see whether the shifts between the sub-seasons happen within pigs. Each panel's subtitle gives the number of steps behind it.
+
+```{r}
+#| results: asis
+#| message: false
+#| warning: false
+#| fig-width: 12
+#| fig-height: 7
+
+outputs_veg_pig_dir <- file.path(outputs_veg_dir, "by_pig/")
+dir.create(outputs_veg_pig_dir, showWarnings = FALSE, recursive = TRUE)
+
+# one tab per pig, in pig number order
+cat("::: {.panel-tabset}\n\n")
+
+for (i in seq_len(nrow(pig_index))) {
+
+  pig <- pig_index$name[i]
+
+  p_pig <- plot_veg_props_season2_grid(
+    pig_all_steps %>% filter(name == pig),
+    paste0("Vegetation use across the day: ", pig_label(pig)))
 
   ggsave(file.path(outputs_veg_pig_dir,
-                   paste0("veg_props_seasons_stacked_", gsub("[^A-Za-z0-9]+", "_", pig), ".png")),
+                   sprintf("veg_props_seasons_stacked_pig_%02d.png", pig_index$pig_id[i])),
          plot = p_pig, width = 240, height = 140, units = "mm", scale = 1.25, dpi = figure_dpi)
 
   # one tab per pig: heading first, then the plot
-  cat("\n\n### ", pig, "\n\n")
+  cat("\n\n### ", pig_label(pig), "\n\n")
   print(p_pig)
 }
 
