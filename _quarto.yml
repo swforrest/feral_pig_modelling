@@ -43,9 +43,9 @@ website:
           href: deepssf_piggies_inference_landcover.ipynb
         - text: "Habitat Selection Explorer"
           href: deepssf_habitat_explorer.qmd
-        - text: "Re-colonisation Scenarios - Model Fitting"
+        - text: "Movement Kernels - Model Fitting"
           href: deepssf_piggies_train_landcover_movement-kernel.ipynb
-        - text: "Re-colonisation Scenarios - Movement Kernels"
+        - text: "Movement Kernels - Visualisation"
           href: deepssf_movement_kernels.ipynb
         - text: "Re-colonisation Scenarios - Simulations"
           href: deepssf_piggies_predict_scenarios.ipynb

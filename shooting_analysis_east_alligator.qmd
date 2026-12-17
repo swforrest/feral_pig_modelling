@@ -39,7 +39,9 @@ library(tidyverse)
 packages <- c("amt", "lubridate",
               "terra", "sf",
               "beepr", "tictoc",
-              "leaflet", "tidyterra")
+              "leaflet", "tidyterra",
+              # satellite basemaps for the static maps
+              "maptiles", "ggspatial", "ggrepel")
 walk(packages, require, character.only = T)
 
 ```
@@ -668,9 +670,12 @@ if (interactive()) {
 
 ```{r}
 
+# distance (m) around each shooting location to look for pig GPS locations
+shoot_buffer_m <- 500
+
 # find all pig/shooting pairs within x m (returns a list of indices)
 # this is irrespective of time at this point
-idx <- st_is_within_distance(pig_all_steps_sf, filtered_shooting_locations, dist = 500)
+idx <- st_is_within_distance(pig_all_steps_sf, filtered_shooting_locations, dist = shoot_buffer_m)
 
 # turn that into a table of matched pairs
 # this means that this pig GPS location is within x m of this shooting location
@@ -736,7 +741,7 @@ ggplot(hits_nearest_time, aes(x = shoot_time)) +
 ```{r}
 
 shoot_focal_window_before <- 12 # time either side of focal shooting location (in hours)
-shoot_focal_window_after <- 48 # time either side of focal shooting location (in hours)
+shoot_focal_window_after <- 18 # time either side of focal shooting location (in hours)
 
 # one row per pig/shooting instance, with the temporal window to filter the data by
 focal <- hits_nearest_time %>%
@@ -755,13 +760,20 @@ Often, there are multiple shooting locations on the same day - we will therefore
 
 ```{r}
 
-focal_daily <- focal %>% 
+focal_daily <- focal %>%
   mutate(
     shoot_date = lubridate::as_date(shoot_time)
-  ) %>% 
-  group_by(name, shoot_date) %>% 
-  slice_min(shoot_time, n = 1)  %>% 
-  ungroup()
+  ) %>%
+  # when two shoots happened at the same time (e.g. Pig 1 on 2025-11-07), keep only one, the
+  # shoot that the pig's focal location was nearest in time to (with_ties = FALSE keeps the first row)
+  left_join(hits_nearest_time %>% st_drop_geometry() %>% select(name, shoot_id, shoot_time_diff),
+            by = join_by(name, shoot_id)) %>%
+  arrange(abs(shoot_time_diff)) %>%
+  group_by(name, shoot_date) %>%
+  slice_min(shoot_time, n = 1, with_ties = FALSE)  %>%
+  ungroup() %>%
+  select(-shoot_time_diff) %>%
+  arrange(name, shoot_time)
 
 # each row represents one of the pigs that was within 3 hours and 1 km of a shooting event
 focal_daily
@@ -811,6 +823,208 @@ shooting_sequences_daily <- shooting_sequences_daily %>%
   add_dist_to_t0()
 
 head(shooting_sequences_daily, 10) # printing every row bloats the rendered html
+
+```
+
+## Static plot of shooting and pig GPS locations
+
+A map for each day of shooting where at least one pig was within `shoot_buffer_m` of a shooting location, with one tab per day. The white circles show the area within `shoot_buffer_m` of each shooting location that day, which is the distance used to find the focal pig locations. The red points are each pig's focal location (its GPS location nearest in time to the shoot), with the track leading up to it in sky blue and the track after it in orange.
+
+The satellite imagery is Esri World Imagery, downloaded by `maptiles` and credited in the caption. Each map is also saved to `outputs_dir` as `map_shooting_tracks_<date>.png`.
+
+```{r}
+#| results: asis
+#| message: false
+#| fig-width: 8
+#| fig-height: 6
+
+# stop terra printing a progress bar when reprojecting large tiles, as with
+# results: asis it would appear as text in the tabs
+terraOptions(progress = 0)
+
+# hours of each track to show before and after the shoot
+map_hours_before <- shoot_focal_window_before
+map_hours_after  <- 12
+
+# the days with at least one focal pig, and the shooting operation each day belongs to
+# (a new operation starts after a gap of more than 10 days without shooting)
+map_days <- focal_daily %>%
+  distinct(shoot_date) %>%
+  arrange(shoot_date) %>%
+  mutate(operation = cumsum(c(TRUE, diff(shoot_date) > 10)))
+
+sat_credit <- get_credit("Esri.WorldImagery")
+
+# track colours: the rusty orange and green are the observed and control colours from the plots below
+track_cols <- c("Before"  = "#56B4E9",   # sky blue
+                "After"   = "#D55E00",   # vermillion
+                "Control" = "#009E73")   # bluish green
+
+track_labels <- c("Before"  = paste0(map_hours_before, " h before the shoot"),
+                  "After"   = paste0(map_hours_after, " h after the shoot"),
+                  "Control" = "Same pig and times,\n5 days before")
+
+cat("::: {.panel-tabset}\n\n")
+
+for (i in seq_len(nrow(map_days))) {
+
+  map_date <- map_days$shoot_date[i]
+
+  # the focal pig locations on that day (the GPS location nearest in time to the shoot)
+  focal_map <- hits_nearest_time %>%
+    st_as_sf() %>%
+    semi_join(focal_daily %>% filter(shoot_date == map_date),
+              by = join_by(name, shoot_id)) %>%
+    select(name, shoot_id, shoot_time, focal_time = t1_) %>%
+    mutate(pig = pig_label(name))
+
+  # the observed tracks of those pigs, split at the focal location so the two parts join up
+  map_tracks <- shooting_sequences_daily %>%
+    inner_join(focal_map %>% st_drop_geometry() %>% select(name, shoot_id, focal_time),
+               by = join_by(name, shoot_id)) %>%
+    filter(time_diff_hrs >= -map_hours_before, time_diff_hrs <= map_hours_after)
+
+  track_before <- map_tracks %>% filter(t1_ <= focal_time) %>% mutate(track = "Before")
+  track_after  <- map_tracks %>% filter(t1_ >= focal_time) %>% mutate(track = "After")
+
+  # the control tracks: the same pigs over the same times, 5 days before
+  track_control <- pig_all_steps_sf %>%
+    inner_join(focal_map %>%
+                 st_drop_geometry() %>%
+                 mutate(win_start = shoot_time - days(5) - hours(map_hours_before),
+                        win_end   = shoot_time - days(5) + hours(map_hours_after)),
+               by = join_by(name, between(t1_, win_start, win_end))) %>%
+    mutate(track = "Control")
+
+  # x and y coordinates for geom_path, in time order within each track
+  map_tracks_xy <- bind_rows(track_before, track_after, track_control) %>%
+    mutate(x = st_coordinates(.)[, "X"],
+           y = st_coordinates(.)[, "Y"]) %>%
+    st_drop_geometry() %>%
+    select(name, shoot_id, track, t1_, x, y) %>%
+    arrange(name, shoot_id, track, t1_)
+
+  # shooting locations on that day, with the buffer around each one
+  shoots_map <- filtered_shooting_locations %>%
+    filter(as_date(shoot_time) == map_date)
+
+  shoot_buffers <- st_buffer(shoots_map, dist = shoot_buffer_m)
+
+  # points for the legend: shooting locations and focal pig locations
+  map_points <- bind_rows(
+    shoots_map %>% mutate(what = "shoot"),
+    focal_map %>% mutate(what = "focal")
+  ) %>%
+    mutate(x = st_coordinates(.)[, "X"],
+           y = st_coordinates(.)[, "Y"]) %>%
+    st_drop_geometry()
+
+  # one label per pig, at its focal location
+  pig_labels_map <- map_points %>%
+    filter(what == "focal") %>%
+    distinct(pig, .keep_all = TRUE)
+
+  # map extent: all the tracks and the buffers of the focal shoots, plus 500 m
+  map_ext <- c(st_geometry(track_before), st_geometry(track_after), st_geometry(track_control),
+               st_geometry(shoot_buffers %>% filter(shoot_id %in% focal_map$shoot_id))) %>%
+    st_bbox() %>%
+    st_as_sfc() %>%
+    st_buffer(dist = 500) %>%
+    st_bbox()
+
+  # satellite imagery (zoom 15 is ~4 m per pixel)
+  sat <- get_tiles(st_as_sfc(map_ext), provider = "Esri.WorldImagery",
+                   zoom = 15, crop = TRUE)
+
+  # height (mm) of a 200 mm wide map (with a 60 mm legend) from the shape of the
+  # extent, plus 30 mm for the title, axes and caption
+  map_height <- (200 - 60) * (map_ext["ymax"] - map_ext["ymin"]) /
+    (map_ext["xmax"] - map_ext["xmin"]) + 30
+
+  shooting_map_static <- ggplot() +
+    geom_spatraster_rgb(data = sat, maxcell = 5e6) +
+
+    # buffers around the shooting locations
+    geom_sf(data = shoot_buffers, fill = alpha("white", 0.05), colour = "white", linewidth = 0.3) +
+
+    # # control tracks underneath the observed tracks, each with a dark outline so they stand out from the imagery
+    # geom_path(data = map_tracks_xy %>% filter(track == "Control"),
+    #           aes(x = x, y = y, group = interaction(name, shoot_id)),
+    #           colour = "black", linewidth = 1.2, alpha = 0.5) +
+    # geom_path(data = map_tracks_xy %>% filter(track == "Control"),
+    #           aes(x = x, y = y, colour = track, group = interaction(name, shoot_id)),
+    #           linewidth = 0.6) +
+    # # the individual GPS locations along the tracks
+    # geom_point(data = map_tracks_xy %>% filter(track == "Control"),
+    #            aes(x = x, y = y, colour = track), size = 0.4) +
+
+    # shooting locations and focal pig locations
+    geom_point(data = map_points, aes(x = x, y = y, shape = what, fill = what),
+               colour = "white", size = 2.5, stroke = 0.7) +
+
+    # shooting tracks
+    geom_path(data = map_tracks_xy %>% filter(track != "Control"),
+              aes(x = x, y = y, group = interaction(name, shoot_id, track)),
+              colour = "black", linewidth = 1.2, alpha = 0.5) +
+
+    geom_path(data = map_tracks_xy %>% filter(track == "Before"),
+              aes(x = x, y = y, colour = track, group = interaction(name, shoot_id, track)),
+              linewidth = 0.6) +
+    geom_path(data = map_tracks_xy %>% filter(track == "After"),
+              aes(x = x, y = y, colour = track, group = interaction(name, shoot_id, track)),
+              linewidth = 0.6) +
+
+    # the individual GPS locations along the tracks
+    geom_point(data = map_tracks_xy %>% filter(track != "Control"),
+               aes(x = x, y = y, colour = track), size = 0.4) +
+
+    # the pig ID labels
+    # geom_text_repel(data = pig_labels_map, aes(x = x, y = y, label = pig),
+    #                 size = 3, colour = "white", bg.colour = "black", bg.r = 0.15,
+    #                 min.segment.length = 0, segment.colour = "white", seed = 1) +
+
+    scale_colour_manual("GPS tracks", values = track_cols, labels = track_labels,
+                        breaks = c("Before", "After", "Control")) +
+    scale_shape_manual(NULL, values = c("shoot" = 4, "focal" = 21),
+                       breaks = c("shoot", "focal"),
+                       labels = c("shoot" = paste0("Shooting location\n(", shoot_buffer_m, " m buffer)"),
+                                  "focal" = "Pig location nearest\nin time to the shoot")) +
+    scale_fill_manual(NULL, values = c("shoot" = "white", "focal" = "red"),
+                      breaks = c("shoot", "focal"),
+                      labels = c("shoot" = paste0("Shooting location\n(", shoot_buffer_m, " m buffer)"),
+                                 "focal" = "Pig location nearest\nin time to the shoot")) +
+    guides(colour = guide_legend(override.aes = list(linewidth = 1.2, size = 1), order = 1)) +
+
+    annotation_scale(location = "br", width_hint = 0.2, style = "bar",
+                     bar_cols = c("black", "white"), line_col = "white", line_width = 0.5,
+                     height = unit(0.2, "cm"), text_col = "white", text_cex = 0.8) +
+    annotation_north_arrow(location = "tr", which_north = "true",
+                           height = unit(0.7, "cm"), width = unit(0.525, "cm"),
+                           style = north_arrow_orienteering(fill = c("white", "black"),
+                                                            line_col = "white",
+                                                            text_col = "white",
+                                                            text_size = 7)) +
+    coord_sf(crs = 3112, datum = 3112, expand = FALSE,
+             xlim = map_ext[c("xmin", "xmax")], ylim = map_ext[c("ymin", "ymax")]) +
+    labs(title = paste("Shooting operation", map_days$operation[i]),
+         subtitle = paste(mday(map_date), format(map_date, "%B %Y")),   # e.g. "7 November 2025"
+         caption = sat_credit) +
+    theme_bw() +
+    theme(axis.title = element_blank(),
+          panel.grid = element_blank(),
+          # a dark background so the white symbols show in the legend
+          legend.key = element_rect(fill = "grey40", colour = NA),
+          plot.caption = element_text(size = 6))
+
+  ggsave(paste0(outputs_dir, "map_shooting_tracks_", map_date, ".png"), shooting_map_static,
+         width = 200, height = map_height, units = "mm", dpi = 300)
+
+  # one tab per day (e.g. "7 Nov 2025"): heading first, then the map
+  cat("\n\n### ", paste(mday(map_date), format(map_date, "%b %Y")), "\n\n")
+  print(shooting_map_static)
+}
+
+cat("\n\n:::\n")
 
 ```
 
@@ -969,13 +1183,13 @@ There are multiple shooting locations on the same day - we will therefore only l
 
 ```{r}
 
-shooting_sequences_daily_pseudo <- seqs_pseudo %>% 
+# keep the same pig/shoot pairs as the observed sequences (focal_daily), so each control
+# sequence matches one observed sequence (the first shoot of each day for each pig)
+shooting_sequences_daily_pseudo <- seqs_pseudo %>%
+  semi_join(focal_daily, by = join_by(name, shoot_id)) %>%
   mutate(
     shoot_date = lubridate::as_date(shoot_time)
-  ) %>% 
-  group_by(name, shoot_date) %>% 
-  slice_min(shoot_time, n = 1)  %>% 
-  ungroup()
+  )
 
 head(shooting_sequences_daily_pseudo, 10)
 
@@ -1110,22 +1324,36 @@ for (i in seq_len(nrow(shoot_operations))) {
       n   = sum(!is.na(dist_to_t0_m)),
       .groups = "drop"
     )
+  
+  shooting_sequences_plot <- shooting_sequences_daily_all %>%
+    st_drop_geometry() %>%
+    filter(shoot_time > op_i$window_min & shoot_time < op_i$window_max) %>%
+    arrange(name, type, shoot_time, time_diff_hrs)
+  
+  n_seqs <- length(unique(shooting_sequences_plot$seq_id))
 
   p <- dist_t0_bins %>%
     ggplot(aes(x = bin)) +
     
     # 95% confidence interval as a ribbon
     geom_ribbon(aes(ymin = q025, ymax = q975, fill = type, colour = type),
-                alpha = 0.15, 
+                alpha = 0.15,
                 # linetype = "dashed",
                 linewidth = 0.15) +
     # 50% interquartile range as a ribbon
     geom_ribbon(aes(ymin = q25, ymax = q75, fill = type, colour = type),
-                alpha = 0.25,  
-                linewidth = 0.25) +
+                alpha = 0.15,
+                linewidth = 0.15) +
     
     geom_line(aes(y = mean_dist, colour = type)) +
     geom_point(aes(y = mean_dist, colour = type), size = 1) +
+    
+    # # add in the individual sequences
+    # geom_path(data = shooting_sequences_plot,
+    #           aes(x = time_diff_hrs, y = dist_to_t0_m, colour = type,
+    #               group = interaction(name, type, shoot_time)),
+    #         alpha = 0.5, linewidth = 0.25) +
+    
     geom_vline(xintercept = 0, linetype = "dashed", colour = "red") +
     scale_y_continuous("Distance (m)") +
     scale_x_continuous("GPS time relative to shooting event (hours)",
@@ -1133,9 +1361,10 @@ for (i in seq_len(nrow(shoot_operations))) {
     scale_colour_manual(name = "", values = shoot_cols, labels = shoot_labels) +
     scale_fill_manual(name = "", values = shoot_cols, labels = shoot_labels) +
     # coord_cartesian(ylim = c(0, 3500)) +
-    labs(subtitle = "Distance from GPS location at time of shooting",
-         # subtitle = op_i$op
-         ) +
+    labs(
+      # subtitle = "Distance from GPS location at time of shooting",
+      subtitle = op_i$op,
+      caption = paste0("n = ", n_seqs, " pig/shoot combinations")) +
     theme_bw() +
     theme(legend.position = "bottom")
 
@@ -1178,6 +1407,13 @@ for (i in seq_len(nrow(shoot_operations))) {
       n       = sum(!is.na(sl_)),
       .groups = "drop"
     )
+  
+    shooting_sequences_plot <- shooting_sequences_daily_all %>%
+    st_drop_geometry() %>%
+    filter(shoot_time > op_i$window_min & shoot_time < op_i$window_max) %>%
+    arrange(name, type, shoot_time, time_diff_hrs)
+  
+    n_seqs <- length(unique(shooting_sequences_plot$seq_id))
 
   p <- bin_means_both %>%
     ggplot(aes(x = bin)) +
@@ -1201,9 +1437,10 @@ for (i in seq_len(nrow(shoot_operations))) {
     scale_colour_manual(name = "", values = shoot_cols, labels = shoot_labels) +
     scale_fill_manual(name = "", values = shoot_cols, labels = shoot_labels) +
     coord_cartesian(ylim = c(0, 500)) +
-    labs(subtitle = "Step lengths",
-         # subtitle = op_i$op
-         ) +
+    labs(
+      # subtitle = "Step lengths",
+      subtitle = op_i$op,
+      caption = paste0("n = ", n_seqs, " pig/shoot combinations")) +
     theme_bw() +
     theme(legend.position = "bottom")
 
@@ -1269,8 +1506,9 @@ bin_means_both %>%
   scale_colour_manual(name = "", values = shoot_cols, labels = shoot_labels) +
   scale_fill_manual(name = "", values = shoot_cols, labels = shoot_labels) +
   coord_cartesian(ylim = c(0, 500)) +
-  labs(subtitle = "Step lengths",
-       # subtitle = op_i$op
+  labs(
+    # subtitle = "Step lengths",
+    subtitle = op_i$op
        ) +
   theme_bw() +
   theme(legend.position = "bottom")
