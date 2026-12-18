@@ -23,7 +23,7 @@ format:
 editor:
   source
 abstract: |
-  Publication figures of the space use and landscape connectivity predicted by the deepSSF model [@Forrest2026-eg], made from the GeoTIFFs written by the prediction notebook (`deepssf_piggies_predict_hab-prob_start.ipynb`). Nothing is simulated here: the simulated space use (heatmaps) and betweenness surfaces are read in, mapped over satellite imagery with the observed GPS fixes, and the space use surfaces are evaluated against the GPS fixes with the continuous Boyce index.
+  Publication figures of the space use and landscape connectivity predicted by the deepSSF model [@Forrest2026-eg], made from the GeoTIFFs written by the prediction notebook (`deepssf_piggies_predict_hab-prob_start.ipynb`). Nothing is simulated here: the simulated space use (heatmaps) and betweenness surfaces are read in, mapped over satellite imagery with the observed GPS fixes, and the space use surfaces are evaluated with the continuous Boyce index against the GPS fixes and against independent aerial survey and shooting records.
 ---
 
 # Load packages
@@ -91,7 +91,7 @@ The season colours are the same as in the other scripts. The space use and betwe
 
 # seasons, matching the other scripts
 season_colours <- c(dry = "#FF973D", wet = "#5CB7FF")
-season_colours <- c(dry = "red", wet = "#5CB7FF")
+season_colours <- c(dry = "red", wet = "#00F5D4")
 season_labels  <- c(dry = "Dry season", wet = "Wet season")
 
 # panel titles
@@ -373,7 +373,7 @@ The zoomed maps show how the simulated space use lines up with the observed fixe
 #| label: inset-extent
 
 # width and height of the zoomed maps (m)
-inset_size <- 5000
+inset_size <- 8000
 
 # number of fixes in each 100 m cell
 gps_grid <- rast(map_ext, resolution = 100, crs = "EPSG:3112")
@@ -537,6 +537,49 @@ p_use_zoom_seasons
 
 ggsave(paste0(outputs_dir, "space_use_wet_dry_zoom.png"), p_use_zoom_seasons,
        width = figure_width, height = figure_width / 2 + 30,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+### Wet and dry seasons, with the zoomed area
+
+Each season's full map with the zoomed area outlined, next to its zoomed map: wet season on the top row, dry season on the bottom row. Each map shows the GPS fixes from its own season. This uses the map functions from the two chunks above.
+
+```{r}
+#| label: map-use-seasons-with-zoom
+#| fig-width: 7.1
+#| fig-height: 7
+
+# the zoomed area outlined on a full map, labelled with the letter of its zoomed map
+outline_zoom <- function(full_map, zoom_letter) {
+  full_map +
+    annotate("rect", xmin = inset_bbox[["xmin"]], xmax = inset_bbox[["xmax"]],
+             ymin = inset_bbox[["ymin"]], ymax = inset_bbox[["ymax"]],
+             fill = NA, colour = "white", linewidth = 0.5) +
+    annotate("text", x = inset_bbox[["xmin"]], y = inset_bbox[["ymax"]], label = zoom_letter,
+             hjust = 0, vjust = -0.4, colour = "white", fontface = "bold", size = 3.5)
+}
+
+p_wet_full <- outline_zoom(season_use_map("wet"), "B") + map_north_arrow()
+p_wet_zoom <- season_zoom_map("wet") + labs(title = NULL) + map_scale_bar(width_hint = 0.3)
+p_dry_full <- outline_zoom(season_use_map("dry"), "D") + map_scale_bar(width_hint = 0.3)
+p_dry_zoom <- season_zoom_map("dry") + labs(title = NULL) + map_scale_bar(width_hint = 0.3)
+
+# a 2 x 2 grid, so the widths apply to both rows
+p_use_seasons_with_zoom <- wrap_plots(p_wet_full, p_wet_zoom, p_dry_full, p_dry_zoom,
+                                      ncol = 2, widths = c(1, map_aspect)) +
+  plot_layout(guides = "collect") +
+  plot_annotation(tag_levels = "A", caption = sat_credit) &
+  theme(legend.position = "bottom",
+        legend.key.width = unit(16, "mm"),
+        legend.key.height = unit(3, "mm"),
+        plot.caption = element_text(size = 5.5, colour = "grey30"))
+
+p_use_seasons_with_zoom
+
+# in each row both maps have the same height, the width of the full map x map_aspect
+ggsave(paste0(outputs_dir, "space_use_wet_dry_with_zoom.png"), p_use_seasons_with_zoom,
+       width = figure_width, height = 2 * (figure_width / (1 + map_aspect) * map_aspect) + 40,
        units = "mm", dpi = figure_dpi, bg = "white")
 
 ```
@@ -807,30 +850,37 @@ ggsave(paste0(outputs_dir, "betweenness_wet_dry.png"), p_bet_seasons,
 The continuous Boyce index [@Boyce2002-xr; @Hirzel2006-hu] asks whether the observed fixes fall in cells with high predicted use more often than those cells' share of the landscape. A moving window slides along the range of the predicted values, and within each window the ratio of the proportion of fixes to the proportion of cells (the predicted-to-expected, or P/E, ratio) is calculated. For a good model the P/E ratio rises steadily from below 1 (used less than expected) to above 1 (used more than expected), and the index is the Spearman correlation between the P/E ratios and the predicted values of the windows, from -1 to 1 (0 is no better than random). It is calculated with `ecospat.boyce()` (default window width of a tenth of the range, 100 windows).
 
 - **Predicted values.** The number of simulated locations in each 40 m cell, on the log scale (`log1p()`, so unvisited cells are 0). The index depends only on the ranks of the P/E ratios, but the moving window is spaced evenly along the predicted values, so the log scale spreads the windows across the skewed counts rather than leaving most of them in the few cells with the most use.
-- **Background (availability).** The index depends on the area the predictions are compared across: the more unused area it includes, the easier a high index is. Two backgrounds are compared: the area the collared pigs could reasonably reach, the minimum convex polygon of all the fixes with a 1 km buffer (`accessible`), and the mapped area (the bounding box of the fixes with a 2.25 km buffer, `mapped`). The whole prediction landscape is only a little larger than the mapped area, so it is not used as a third background.
+- **Background (availability).** The index depends on the area the predictions are compared across: the more unused area it includes, the easier a high index is. Two backgrounds are compared: the collared pigs' home ranges, the union of each pig's minimum convex polygon (`pig_ranges`), and the mapped area (the bounding box of the fixes with a 2.25 km buffer, `mapped`). The mapped area adds the rest of the landscape, much of which no collared pig visited. The whole prediction landscape is only a little larger than the mapped area, so it is not used as a third background. For each pig on its own, the background is that pig's own MCP, as a pig can only use the cells within its own range. The aerial survey and shooting records are compared over the mapped area only, as most of them are outside the collared pigs' home ranges.
 - **Seasons.** Each seasonal surface is evaluated against the fixes from its own season, and, as a check that the seasonal surfaces differ in a way that matches the data, against the fixes from the other season. If the seasonal predictions capture the seasonal changes in space use, the matched seasons should have the higher indices.
-- **Caveat.** These fixes were used to fit the model (the validation set was a random subset of steps of the same pigs), so this measures how well the simulated space use reproduces the observed space use, not how well it predicts new pigs or places. An independent test would need pigs (or areas) left out of training.
+- **Caveat.** The GPS fixes were used to fit the model (the validation set was a random subset of steps of the same pigs), so for them this measures how well the simulated space use reproduces the observed space use, not how well it predicts new pigs or places. The aerial survey and shooting records are independent of the model.
+
+## GPS fixes
 
 ```{r}
 #| label: boyce-inputs
 
-# background: the mapped area, or the MCP of the fixes with a buffer (m)
-bg_buffer <- 1000
-accessible <- gps_sf %>%
-  st_union() %>%
-  st_convex_hull() %>%
-  st_buffer(dist = bg_buffer)
+# each pig's minimum convex polygon (pigs are identified by number, not name)
+pig_mcps <- gps_sf %>%
+  group_by(pig_id) %>%
+  summarise() %>%
+  st_convex_hull()
+
+# background: the collared pigs' home ranges (the union of each pig's MCP), or the mapped area
+pig_ranges <- st_union(pig_mcps)
 
 # number of simulated locations per cell, on the log scale (unvisited cells are 0)
 boyce_surfaces <- log1p(heatmaps)
 
-accessible_cells <- rasterize(vect(accessible), boyce_surfaces, touches = TRUE)
+pig_range_cells <- rasterize(vect(pig_ranges), boyce_surfaces, touches = TRUE)
 
 background_values <- list(
-  mapped = as.data.frame(crop(boyce_surfaces, map_ext), na.rm = FALSE),
-  accessible = as.data.frame(mask(boyce_surfaces, accessible_cells), na.rm = TRUE))
+  pig_ranges = as.data.frame(mask(boyce_surfaces, pig_range_cells), na.rm = TRUE),
+  mapped = as.data.frame(crop(boyce_surfaces, map_ext), na.rm = FALSE))
 
-map_int(background_values, nrow)
+# number of 40 m cells and area of each background
+tibble(background = names(background_values),
+       cells = map_int(background_values, nrow),
+       area_km2 = cells * prod(res(boyce_surfaces)) / 1e6)
 
 # predicted values at the observed fixes
 obs_values <- terra::extract(boyce_surfaces, as.matrix(gps[, c("x1_", "y1_")])) %>%
@@ -838,6 +888,49 @@ obs_values <- terra::extract(boyce_surfaces, as.matrix(gps[, c("x1_", "y1_")])) 
   bind_cols(gps %>% select(name, pig_id, season))
 
 ```
+
+### The collared pigs' home ranges
+
+The whole-year space use with each pig's minimum convex polygon (white outlines). Their union is the `pig_ranges` background.
+
+```{r}
+#| label: map-use-pig-ranges
+#| fig-width: 7.1
+#| fig-height: 6.4
+
+p_use_pig_ranges <- ggplot() +
+  geom_spatraster_rgb(data = sat, maxcell = 5e6) +
+  geom_raster(data = use_df %>% filter(period == "overall"),
+              aes(x = x, y = y, fill = use, alpha = alpha)) +
+  # observed GPS fixes (comment out this line to hide them)
+  geom_point(data = gps, aes(x = x1_, y = y1_), colour = gps_colour,
+             shape = 16, size = gps_size, stroke = 0, alpha = gps_alpha) +
+  # each pig's minimum convex polygon
+  geom_sf(data = pig_mcps, fill = NA, colour = "white", linewidth = 0.35) +
+  scale_fill_viridis_c("Simulated space use (proportion of locations per cell)",
+                       option = surface_palette, transform = "log10",
+                       limits = use_limits, oob = scales::squish,
+                       labels = scales::label_log()) +
+  scale_alpha_identity() +
+  map_scale_bar() +
+  map_north_arrow() +
+  coord_sf(crs = 3112, expand = FALSE,
+           xlim = map_bbox[c("xmin", "xmax")], ylim = map_bbox[c("ymin", "ymax")]) +
+  labs(caption = sat_credit) +
+  map_theme +
+  theme(legend.position = "bottom",
+        legend.key.width = unit(16, "mm"),
+        legend.key.height = unit(3, "mm"))
+
+p_use_pig_ranges
+
+ggsave(paste0(outputs_dir, "space_use_overall_pig_mcps.png"), p_use_pig_ranges,
+       width = figure_width, height = figure_width * map_aspect + 25,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+### Boyce index
 
 ```{r}
 #| label: boyce-index
@@ -850,7 +943,7 @@ boyce_design <- tribble(
   "dry",     "dry",
   "wet",     "dry",
   "dry",     "wet") %>%
-  crossing(background = c("mapped", "accessible"))
+  crossing(background = c("pig_ranges", "mapped"))
 
 boyce_results <- list()
 boyce_curves <- list()
@@ -884,7 +977,7 @@ boyce_results %>%
 write_csv(boyce_results, paste0(outputs_dir, "boyce_index.csv"))
 
 # look up one index, for the text below
-cbi_of <- function(surface, fixes, background = "accessible") {
+cbi_of <- function(surface, fixes, background = "pig_ranges") {
   boyce_results$cbi[boyce_results$surface == surface & boyce_results$fixes == fixes &
                       boyce_results$background == background]
 }
@@ -893,27 +986,45 @@ cbi_of <- function(surface, fixes, background = "accessible") {
 
 ### Predicted-to-expected curves
 
+Each seasonal surface against the fixes from its own season (solid) and from the other season (dotted), with each curve's index in the top left of each panel.
+
 ```{r}
 #| label: boyce-curves
 #| fig-width: 7.1
-#| fig-height: 3.6
+#| fig-height: 3.8
+
+boyce_surface_labels <- c(overall = "Whole year", wet = "Wet season", dry = "Dry season")
+boyce_background_labels <- c(pig_ranges = "Pig home ranges (union of each pig's MCP)",
+                             mapped = "Mapped area (GPS + 2.25 km)")
+boyce_surface_colours <- c("Whole year" = "black",
+                           "Wet season" = unname(season_colours["wet"]),
+                           "Dry season" = unname(season_colours["dry"]))
+
+# the index of each curve, one line each, in the top left of each panel
+boyce_labels <- boyce_results %>%
+  mutate(row = match(paste(surface, fixes),
+                     c("overall all", "wet wet", "dry dry", "wet dry", "dry wet")),
+         label = c("Whole year", "Wet season", "Dry season",
+                   "Wet surface, dry-season fixes", "Dry surface, wet-season fixes")[row],
+         # the leading spaces keep the text off the panel border
+         label = paste0("  ", label, ": CBI = ", sprintf("%.3f", cbi)),
+         surface = factor(boyce_surface_labels[surface], levels = boyce_surface_labels),
+         background = factor(boyce_background_labels[background], levels = boyce_background_labels))
 
 # colour = the surface, line type = whether the fixes are from the same period
 p_boyce <- boyce_curves %>%
   mutate(fixes = factor(if_else(fixes == "all" | fixes == surface, "Same period", "Other season"),
                         levels = c("Same period", "Other season")),
-         surface = factor(surface, levels = c("overall", "wet", "dry"),
-                          labels = c("Whole year", "Wet season", "Dry season")),
-         background = factor(background, levels = c("accessible", "mapped"),
-                             labels = c("Accessible area (MCP + 1 km)",
-                                        "Mapped area (GPS + 2.25 km)"))) %>%
+         surface = factor(boyce_surface_labels[surface], levels = boyce_surface_labels),
+         background = factor(boyce_background_labels[background], levels = boyce_background_labels)) %>%
   ggplot(aes(x = predicted, y = pe_ratio, colour = surface, linetype = fixes)) +
   geom_hline(yintercept = 1, linetype = "dashed", colour = "grey50") +
   geom_line(linewidth = 0.6) +
-  scale_colour_manual("Simulated surface",
-                      values = c("Whole year" = "black",
-                                 "Wet season" = unname(season_colours["wet"]),
-                                 "Dry season" = unname(season_colours["dry"]))) +
+  # one line of text per curve, moved down by vjust
+  geom_text(data = boyce_labels,
+            aes(x = -Inf, y = Inf, label = label, colour = surface, vjust = 1.5 + 1.3 * (row - 1)),
+            inherit.aes = FALSE, hjust = 0, size = 2.3, show.legend = FALSE) +
+  scale_colour_manual("Simulated surface", values = boyce_surface_colours) +
   scale_linetype_manual("GPS fixes",
                         values = c("Same period" = "solid", "Other season" = "dotted")) +
   facet_wrap(~ background) +
@@ -931,93 +1042,145 @@ ggsave(paste0(outputs_dir, "boyce_curves.png"), p_boyce,
 
 ```
 
-The curves fall back in the cells with the most simulated locations. For the dry season, the cells in the accessible area with more than 2,000 simulated locations:
+The same, with each surface against the fixes from its own period only.
 
 ```{r}
-#| label: boyce-hotspots
+#| label: boyce-curves-same-period
+#| fig-width: 7.1
+#| fig-height: 3.4
 
-hot_threshold <- 2000
+p_boyce_same_period <- boyce_curves %>%
+  filter(fixes == "all" | fixes == surface) %>%
+  mutate(surface = factor(boyce_surface_labels[surface], levels = boyce_surface_labels),
+         background = factor(boyce_background_labels[background], levels = boyce_background_labels)) %>%
+  ggplot(aes(x = predicted, y = pe_ratio, colour = surface)) +
+  geom_hline(yintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_line(linewidth = 0.6) +
+  geom_text(data = boyce_labels %>% filter(row <= 3),
+            aes(x = -Inf, y = Inf, label = label, colour = surface, vjust = 1.5 + 1.3 * (row - 1)),
+            inherit.aes = FALSE, hjust = 0, size = 2.3, show.legend = FALSE) +
+  scale_colour_manual("Simulated surface and GPS fixes from the same period",
+                      values = boyce_surface_colours) +
+  facet_wrap(~ background) +
+  scale_x_continuous("Predicted use, log(1 + simulated locations per cell)") +
+  scale_y_continuous("Predicted-to-expected ratio") +
+  theme_bw(base_size = 9) +
+  theme(legend.position = "bottom", panel.grid.minor = element_blank(),
+        legend.key.width = unit(10, "mm"))
 
-# dry-season simulated locations per cell, within the accessible area
-dry_accessible <- values(mask(heatmaps$dry, accessible_cells), na.rm = TRUE)[, 1]
+p_boyce_same_period
 
-tibble(cells = sum(dry_accessible > hot_threshold),
-       share_of_area = mean(dry_accessible > hot_threshold),
-       share_of_simulated_locations = sum(dry_accessible[dry_accessible > hot_threshold]) /
-         sum(dry_accessible),
-       # fixes from either season (obs_values is on the log1p scale)
-       gps_fixes = sum(obs_values$dry > log1p(hot_threshold), na.rm = TRUE))
+ggsave(paste0(outputs_dir, "boyce_curves_same_period.png"), p_boyce_same_period,
+       width = figure_width, height = 90, units = "mm", dpi = figure_dpi, bg = "white")
 
 ```
 
-Almost all of those cells (all but 6) are outside the collared pigs' home ranges. As a check, the same index with the background limited to the area the collared pigs actually used, the union of each pig's minimum convex polygon:
+What the index shows for the GPS fixes:
 
-```{r}
-#| label: boyce-pig-ranges
-
-# the union of each pig's minimum convex polygon
-pig_ranges <- gps_sf %>%
-  group_by(name) %>%
-  summarise() %>%
-  st_convex_hull() %>%
-  st_union()
-
-pig_range_values <- as.data.frame(
-  mask(boyce_surfaces, rasterize(vect(pig_ranges), boyce_surfaces, touches = TRUE)),
-  na.rm = TRUE)
-
-boyce_pig_ranges <- tibble(surface = c("overall", "wet", "dry")) %>%
-  mutate(cbi = map_dbl(surface, function(s) {
-    # each surface against the fixes from its own period
-    obs <- obs_values[[s]][s == "overall" | obs_values$season == s]
-    ecospat.boyce(fit = pig_range_values[[s]], obs = obs, PEplot = FALSE)$cor
-  }))
-
-boyce_pig_ranges
-
-```
-
-What the index shows for this run:
-
-- **Whole year.** Within the accessible area the whole-year surface has a Boyce index of `r cbi_of("overall", "all")` (`r cbi_of("overall", "all", "mapped")` over the mapped area). The two backgrounds give similar indices for every surface, so the result does not depend much on how the available area is drawn. The whole-year index is lower than either season's, because of the cells with the highest predicted use (next point).
-- **The highest predicted use.** For the whole-year and dry-season surfaces, the P/E ratio rises to between 10 and 20, then falls back to about 0 in the cells with the very highest predicted use: above about 8 on the x-axis for the whole year (more than ~3,000 simulated locations in a 40 m cell), and above about 7.7 for the dry season (~2,200). The wet-season ratio also falls from its peak, but stays well above 1.
-  - **What these cells are.** A few dozen small patches, mostly 40–200 m across: low-lying strips of green vegetation on the floodplain (mostly mapped as floodplain sedgeland), and a few along tidal creek banks. They are among the most attractive cells in the model's dry-season habitat selection surface (the top 0.1% at midday on day 200). Simulated pigs do not get stuck in them: almost every trajectory visits some of them, usually for an hour or two at a time, and a pig that lives near one comes back to it on many days, mostly from July to September.
-  - **Why they have no fixes.** None of the GPS fixes fall in them (printed above), but they are several kilometres from the nearest dry-season fix (a median of 3.7 km), outside the collared pigs' home ranges. Within those home ranges, the model's top cells are where the collared pigs concentrate: limited to the pigs' own ranges, the index is `r with(boyce_pig_ranges, cbi[surface == "overall"])` for the whole year and `r with(boyce_pig_ranges, cbi[surface == "dry"])` for the dry season, and the P/E ratio stays well above 1 in the top windows. So the fall reflects where the collared pigs lived, not a poor ranking of cells. The simulated pigs are not tied to a home range, so they find, and return to, the most attractive patches anywhere in the landscape.
-  - Whether wild pigs use these patches cannot be tested with the collar data. The aerial survey and culling records could test it (option 5 in the connectivity section). The Spearman correlation is still fairly high over the accessible area, as only a few windows are past the peak, so the curves are worth reporting alongside the index.
-- **Seasons.** The wet-season surface fits the wet-season fixes (`r cbi_of("wet", "wet")`) much better than the dry-season surface does (`r cbi_of("dry", "wet")`). But the dry-season fixes are also fitted better by the wet-season surface (`r cbi_of("wet", "dry")`) than by the dry-season surface (`r cbi_of("dry", "dry")`), so the dry-season surface is the weaker one. Part of the reason is the dry-season hotspots above: the dry-season surface's P/E ratio collapses in its most-used cells, where the wet-season surface's stays well above 1. Within the collared pigs' own ranges the dry-season surface fits its fixes (`r with(boyce_pig_ranges, cbi[surface == "dry"])`) at least as well as the wet-season surface fits its own (`r with(boyce_pig_ranges, cbi[surface == "wet"])`).
+- **Whole year.** Within the collared pigs' home ranges the whole-year surface has a Boyce index of `r cbi_of("overall", "all")`, and the P/E ratio rises steadily, to about 20 in the cells with the most predicted use. Over the mapped area the index is `r cbi_of("overall", "all", "mapped")`: the P/E ratio rises to about 13, then falls back to about 0 in the cells with the very highest predicted use (above about 8 on the x-axis, i.e. more than ~3,000 simulated locations in a 40 m cell). Those cells are the dry-season hotspots described below, and almost all of them are outside the collared pigs' home ranges.
+- **Seasons.** Within the home ranges the index barely separates the seasons. The dry-season surface fits the dry-season fixes best (`r cbi_of("dry", "dry")`, against `r cbi_of("dry", "wet")` for the wet-season fixes), but the wet-season surface fits the dry-season fixes (`r cbi_of("wet", "dry")`) slightly better than its own (`r cbi_of("wet", "wet")`). The curves separate the seasons more clearly. In its most-used cells, the dry-season surface's P/E ratio reaches about 90 for the dry-season fixes and about 25 for the wet-season fixes. The wet-season surface's reaches about 20 for the wet-season fixes and about 10 for the dry-season fixes. Over the mapped area the wet-season surface fits the wet-season fixes (`r cbi_of("wet", "wet", "mapped")`) much better than the dry-season surface does (`r cbi_of("dry", "wet", "mapped")`). But the dry-season fixes are also fitted better by the wet-season surface (`r cbi_of("wet", "dry", "mapped")`) than by the dry-season surface (`r cbi_of("dry", "dry", "mapped")`), because of the dry-season hotspots.
 
 ### Each pig
 
-The whole-year surface against each pig's fixes, within the accessible area, which shows how much the fit varies between pigs.
+Each pig's fixes against each surface of the same period: the whole-year surface against all of the pig's fixes, and each seasonal surface against the pig's fixes from that season. The background is the pig's own minimum convex polygon, as a pig can only use the cells within its own range. So this asks whether each pig used the cells the model predicts are used most within the area that pig lived in. Pigs with fewer than `min_pig_fixes` fixes in a season are left out of that season.
 
 ```{r}
 #| label: boyce-pigs
-#| fig-width: 5
-#| fig-height: 4
 
-boyce_pigs <- obs_values %>%
-  group_by(name, pig_id) %>%
-  summarise(n_fixes = n(),
-            cbi = ecospat.boyce(fit = background_values$accessible$overall,
-                                obs = overall, PEplot = FALSE)$cor,
-            .groups = "drop") %>%
-  arrange(pig_id) %>%
-  # pigs are shown by number, not name
-  mutate(pig = factor(paste0("Pig ", pig_id), levels = paste0("Pig ", sort(pig_id))))
+min_pig_fixes <- 500
 
-boyce_pigs %>% select(pig, n_fixes, cbi)
+# predicted values in each pig's own MCP
+pig_backgrounds <- list()
 
-write_csv(boyce_pigs %>% select(pig, pig_id, n_fixes, cbi),
+for (id in pig_mcps$pig_id) {
+  mcp <- vect(pig_mcps %>% filter(pig_id == id))
+  surfaces_in_mcp <- crop(boyce_surfaces, mcp, snap = "out")
+  mcp_cells <- rasterize(mcp, surfaces_in_mcp, touches = TRUE)
+  pig_backgrounds[[as.character(id)]] <- as.data.frame(mask(surfaces_in_mcp, mcp_cells), na.rm = TRUE)
+}
+
+pig_design <- crossing(pig_id = pig_mcps$pig_id, surface = c("overall", "wet", "dry"))
+
+pig_cbi <- list()
+pig_curves <- list()
+
+for (i in seq_len(nrow(pig_design))) {
+
+  design <- pig_design[i, ]
+
+  obs <- obs_values %>%
+    filter(pig_id == design$pig_id,
+           design$surface == "overall" | season == design$surface) %>%
+    pull(design$surface)
+
+  # skip pigs with too few fixes in that season
+  if (length(obs) < min_pig_fixes) next
+
+  cbi <- ecospat.boyce(fit = pig_backgrounds[[as.character(design$pig_id)]][[design$surface]],
+                       obs = obs, PEplot = FALSE)
+
+  pig_cbi[[i]] <- design %>% mutate(n_fixes = length(obs), cbi = cbi$cor)
+  pig_curves[[i]] <- design %>% crossing(tibble(predicted = cbi$HS, pe_ratio = cbi$F.ratio))
+}
+
+# pigs are shown by number, not name
+pig_cbi <- bind_rows(pig_cbi) %>%
+  mutate(pig = factor(paste0("Pig ", pig_id), levels = paste0("Pig ", sort(unique(pig_id)))))
+pig_curves <- bind_rows(pig_curves)
+
+pig_cbi %>%
+  select(pig, surface, n_fixes, cbi) %>%
+  pivot_wider(names_from = surface, values_from = c(n_fixes, cbi))
+
+write_csv(pig_cbi %>% select(pig, pig_id, surface, n_fixes, cbi),
           paste0(outputs_dir, "boyce_index_by_pig.csv"))
 
-p_boyce_pigs <- ggplot(boyce_pigs, aes(x = cbi, y = fct_rev(pig))) +
-  geom_vline(xintercept = boyce_results %>%
-               filter(surface == "overall", background == "accessible") %>%
-               pull(cbi),
-             linetype = "dashed", colour = "grey50") +
-  geom_point(size = 2) +
-  scale_x_continuous("Continuous Boyce index (whole-year surface, accessible area)",
-                     limits = c(min(0, boyce_pigs$cbi), 1)) +
+# spread of the pigs' indices for each surface
+pig_cbi_summary <- pig_cbi %>%
+  group_by(surface) %>%
+  summarise(pigs = n(),
+            median_cbi = median(cbi),
+            lower_50 = quantile(cbi, 0.25),
+            upper_50 = quantile(cbi, 0.75),
+            min_cbi = min(cbi),
+            .groups = "drop")
+
+pig_cbi_summary
+
+# look up one value, for the text below
+pig_cbi_of <- function(surface, statistic = "median_cbi") {
+  pig_cbi_summary[[statistic]][pig_cbi_summary$surface == surface]
+}
+
+```
+
+Each pig's index, with the median of the pigs as a dashed line.
+
+```{r}
+#| label: boyce-pigs-plot
+#| fig-width: 7.1
+#| fig-height: 4
+
+pig_surface_labels <- c(overall = "Whole year", wet = "Wet season", dry = "Dry season")
+pig_surface_colours <- c("Whole year" = "black",
+                         "Wet season" = unname(season_colours["wet"]),
+                         "Dry season" = unname(season_colours["dry"]))
+
+p_boyce_pigs <- pig_cbi %>%
+  mutate(surface = factor(pig_surface_labels[surface], levels = pig_surface_labels)) %>%
+  ggplot(aes(x = cbi, y = fct_rev(pig), colour = surface)) +
+  geom_vline(data = pig_cbi_summary %>%
+               mutate(surface = factor(pig_surface_labels[surface], levels = pig_surface_labels)),
+             aes(xintercept = median_cbi, colour = surface), linetype = "dashed", linewidth = 0.4) +
+  geom_vline(xintercept = 1,
+             linetype = "dashed", colour = "black") +
+  geom_vline(xintercept = 0,
+             linetype = "dotted", colour = "black") +
+  geom_point(size = 1.8) +
+  scale_colour_manual(values = pig_surface_colours, guide = "none") +
+  facet_wrap(~ surface) +
+  scale_x_continuous("Continuous Boyce index (each pig's own MCP)",
+                     limits = c(min(-1, pig_cbi$cbi), 1)) +
   labs(y = NULL) +
   theme_bw(base_size = 9) +
   theme(panel.grid.minor = element_blank())
@@ -1025,9 +1188,780 @@ p_boyce_pigs <- ggplot(boyce_pigs, aes(x = cbi, y = fct_rev(pig))) +
 p_boyce_pigs
 
 ggsave(paste0(outputs_dir, "boyce_index_by_pig.png"), p_boyce_pigs,
-       width = 110, height = 100, units = "mm", dpi = figure_dpi, bg = "white")
+       width = figure_width, height = 100, units = "mm", dpi = figure_dpi, bg = "white")
 
 ```
+
+### Spread of the curves across the pigs
+
+The P/E curves of the pigs in the plot above. Each pig's windows span the predicted values in its own MCP, so each pig's curve is interpolated onto the same predicted values before the quantiles are taken, and each value only includes the pigs whose MCP reaches it (at least `min_band_pigs` pigs). The line is the median of the pigs' P/E ratios, the darker band holds the middle 50% of the pigs and the lighter band the middle 95%. The dashed black line is the curve for all the pigs' fixes together over the union of their MCPs, as in the plots above.
+
+```{r}
+#| label: boyce-curves-pig-bands
+#| fig-width: 7.1
+#| fig-height: 3.6
+
+min_band_pigs <- 5
+
+# each pig's curve, interpolated onto 101 predicted values from 0 to the top of that
+# surface's windows (NA beyond the pig's own windows)
+pig_curves_common <- pig_curves %>%
+  group_by(pig_id, surface) %>%
+  group_modify(function(curve, key) {
+    grid <- seq(0, max(pig_curves$predicted[pig_curves$surface == key$surface]), length.out = 101)
+    tibble(predicted = grid, pe_ratio = approx(curve$predicted, curve$pe_ratio, xout = grid)$y)
+  }) %>%
+  ungroup()
+
+# median and quantiles of the pigs' P/E ratios at each predicted value
+pig_bands <- pig_curves_common %>%
+  filter(!is.na(pe_ratio)) %>%
+  group_by(surface, predicted) %>%
+  summarise(pigs = n(),
+            median = median(pe_ratio),
+            lower_50 = quantile(pe_ratio, 0.25),
+            upper_50 = quantile(pe_ratio, 0.75),
+            lower_95 = quantile(pe_ratio, 0.025),
+            upper_95 = quantile(pe_ratio, 0.975),
+            .groups = "drop") %>%
+  filter(pigs >= min_band_pigs)
+
+# number of pigs in the bands, from the lowest to the highest predicted values
+pig_bands %>%
+  group_by(surface) %>%
+  summarise(all_pigs_up_to = max(predicted[pigs == max(pigs)]),
+            fewer_than_10_from = suppressWarnings(min(predicted[pigs < 10])),
+            top = max(predicted))
+
+# the curve for all the pigs' fixes together, over the union of their MCPs
+pooled_curves <- boyce_curves %>%
+  filter(background == "pig_ranges", fixes == "all" | fixes == surface)
+
+# the indices, written in the top left of each panel
+band_labels <- pig_cbi_summary %>%
+  left_join(boyce_results %>%
+              filter(background == "pig_ranges", fixes == "all" | fixes == surface) %>%
+              select(surface, pooled_cbi = cbi),
+            by = "surface") %>%
+  mutate(label = paste0("  Each pig: median CBI = ", sprintf("%.3f", median_cbi),
+                        " (middle 50%: ", format(round(lower_50, 2), nsmall = 2), "–",
+                        format(round(upper_50, 2), nsmall = 2), ")\n",
+                        "  All fixes together: CBI = ", sprintf("%.3f", pooled_cbi)))
+
+surface_labels <- c(overall = "Whole year", wet = "Wet season", dry = "Dry season")
+surface_labels <- paste0(surface_labels, " (", pig_cbi_summary$pigs[match(names(surface_labels), pig_cbi_summary$surface)],
+                         " pigs)") %>%
+  set_names(names(surface_labels))
+
+band_colours <- c(overall = "black", wet = unname(season_colours["wet"]),
+                  dry = unname(season_colours["dry"]))
+
+p_boyce_bands <- ggplot(mapping = aes(x = predicted)) +
+  geom_hline(yintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_ribbon(data = pig_bands,
+              aes(ymin = lower_95, ymax = upper_95, fill = surface, alpha = "Middle 95% of pigs")) +
+  geom_ribbon(data = pig_bands,
+              aes(ymin = lower_50, ymax = upper_50, fill = surface, alpha = "Middle 50% of pigs")) +
+  geom_line(data = pig_bands,
+            aes(y = median, colour = surface, linetype = "Median of the pigs"), linewidth = 0.6) +
+  geom_line(data = pooled_curves,
+            aes(y = pe_ratio, linetype = "All fixes together"), colour = "black", linewidth = 0.3) +
+  geom_text(data = band_labels, aes(x = -Inf, y = Inf, label = label, colour = surface),
+            hjust = 0, vjust = 1.2, size = 2.1, lineheight = 0.95, show.legend = FALSE) +
+  scale_fill_manual(values = band_colours, guide = "none") +
+  scale_colour_manual(values = band_colours, guide = "none") +
+  scale_alpha_manual(NULL, values = c("Middle 50% of pigs" = 0.45, "Middle 95% of pigs" = 0.2),
+                     guide = guide_legend(order = 2, override.aes = list(fill = "grey30"))) +
+  scale_linetype_manual(NULL, values = c("Median of the pigs" = "solid", "All fixes together" = "22"),
+                        guide = guide_legend(order = 1)) +
+  facet_wrap(~ factor(surface, levels = names(surface_labels), labels = surface_labels)) +
+  scale_x_continuous("Predicted use, log(1 + simulated locations per cell)") +
+  # single pigs reach very high P/E ratios, so the axis is on a log scale that keeps 0
+  scale_y_continuous("Predicted-to-expected ratio", transform = scales::pseudo_log_trans(base = 10),
+                     breaks = c(0, 1, 10, 100, 1000),
+                     # room for the labels at the top
+                     expand = expansion(mult = c(0.02, 0.25))) +
+  theme_bw(base_size = 9) +
+  theme(legend.position = "bottom", panel.grid.minor = element_blank(),
+        legend.key.width = unit(10, "mm"))
+
+p_boyce_bands
+
+ggsave(paste0(outputs_dir, "boyce_curves_pig_bands.png"), p_boyce_bands,
+       width = figure_width, height = 95, units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+What the per-pig indices show:
+
+- **Each pig's index.** Within its own MCP, the median pig has an index of `r pig_cbi_of("overall")` for the whole year (middle 50% of the pigs: `r round(pig_cbi_of("overall", "lower_50"), 2)` to `r round(pig_cbi_of("overall", "upper_50"), 2)`), `r pig_cbi_of("dry")` for the dry season (`r round(pig_cbi_of("dry", "lower_50"), 2)` to `r round(pig_cbi_of("dry", "upper_50"), 2)`) and `r pig_cbi_of("wet")` for the wet season (`r round(pig_cbi_of("wet", "lower_50"), 2)` to `r round(pig_cbi_of("wet", "upper_50"), 2)`). So within the area each pig lived in, most pigs used the cells the model predicts are used most. The wet season varies most between pigs. The pigs with an index below 0.5 are, for the whole year: `r paste(pig_cbi$pig[pig_cbi$surface == "overall" & pig_cbi$cbi < 0.5], collapse = ", ")`; for the wet season: `r paste(pig_cbi$pig[pig_cbi$surface == "wet" & pig_cbi$cbi < 0.5], collapse = ", ")`; and for the dry season: `r paste(pig_cbi$pig[pig_cbi$surface == "dry" & pig_cbi$cbi < 0.5], collapse = ", ")`.
+- **The curves.** The median pig's P/E ratio follows the curve for all the fixes together: it rises steadily with the predicted use, to about 10 to 30 in the cells with the most predicted use. The bands widen at the top, where fewer pigs' MCPs reach those predicted values (the number of pigs at each value is printed above), so there they rest on only a few pigs.
+
+## The dry-season hotspots
+
+Over the mapped area, the P/E curves fall back in the cells with the most simulated locations. Most of these cells are in the dry-season surface, so they are called the dry-season hotspots here: the 40 m cells with more than `hot_threshold` dry-season simulated locations.
+
+```{r}
+#| label: boyce-hotspots
+
+hot_threshold <- 2000
+
+# dry-season simulated locations per cell, and whether the cell is in the pigs' home ranges
+dry_mapped <- values(crop(heatmaps$dry, map_ext))[, 1]
+in_pig_ranges <- !is.na(values(crop(pig_range_cells, map_ext))[, 1])
+hot <- dry_mapped > hot_threshold
+
+tibble(hot_cells = sum(hot),
+       share_of_mapped_area = mean(hot),
+       share_of_simulated_locations = sum(dry_mapped[hot]) / sum(dry_mapped),
+       hot_cells_in_pig_ranges = sum(hot & in_pig_ranges),
+       # fixes from either season (obs_values is on the log1p scale)
+       gps_fixes_in_hot_cells = sum(obs_values$dry > log1p(hot_threshold), na.rm = TRUE))
+
+```
+
+Neighbouring hot cells are grouped into patches (over the whole landscape), and each patch is described by: its distance to the nearest dry-season GPS fix, whether it is in the pigs' home ranges, the vegetation class at its busiest cell (CDU 2025 vegetation map), and where that cell ranks in the model's habitat selection surface for the middle of the dry season (day 200 at 12:00, written by the prediction notebook).
+
+```{r}
+#| label: hotspot-patches
+
+hot_patches <- patches(classify(heatmaps$dry > hot_threshold, cbind(0, NA)), directions = 8)
+names(hot_patches) <- "patch"
+
+# one row per patch, located at its busiest cell, largest first
+hotspots <- as.data.frame(c(hot_patches, heatmaps$dry), xy = TRUE, na.rm = TRUE) %>%
+  group_by(patch) %>%
+  summarise(cells = n(),
+            dry_locations = sum(dry),
+            x = x[which.max(dry)],
+            y = y[which.max(dry)]) %>%
+  arrange(desc(dry_locations)) %>%
+  mutate(rank = row_number(), .before = 1)
+
+hotspots_sf <- st_as_sf(hotspots, coords = c("x", "y"), crs = 3112, remove = FALSE)
+
+# distance to the nearest dry-season GPS fix
+gps_dry_sf <- gps_sf %>% filter(season == "dry")
+nearest_fix <- st_nearest_feature(hotspots_sf, gps_dry_sf)
+hotspots$dist_to_dry_fix_km <- as.numeric(
+  st_distance(hotspots_sf, gps_dry_sf[nearest_fix, ], by_element = TRUE)) / 1000
+
+hotspots$in_pig_ranges <- lengths(st_intersects(hotspots_sf, pig_ranges)) > 0
+
+# vegetation class
+veg <- st_read("mapping/VegTypes_CDU2025.shp", quiet = TRUE) %>%
+  st_transform(3112) %>%
+  select(Veg_class)
+veg_index <- st_intersects(hotspots_sf, veg)
+hotspots$veg_class <- map_chr(veg_index, ~ if (length(.x) > 0) veg$Veg_class[.x[1]] else NA_character_)
+
+# percentile of the dry-season habitat selection surface
+habitat_dry <- rast(paste0(model_dir, "habitat_landscape_yday200_hourly.tif"))[["habitat selection log prob 12:00"]]
+habitat_ecdf <- ecdf(values(habitat_dry, na.rm = TRUE))
+hotspots$habitat_percentile <- 100 * habitat_ecdf(
+  terra::extract(habitat_dry, as.matrix(hotspots[, c("x", "y")]))[, 1])
+
+hotspots %>%
+  select(rank, cells, dry_locations, dist_to_dry_fix_km, in_pig_ranges, veg_class, habitat_percentile)
+
+# summaries
+hotspots %>%
+  summarise(patches = n(),
+            median_dist_km = median(dist_to_dry_fix_km),
+            in_pig_ranges = sum(in_pig_ranges),
+            median_habitat_percentile = median(habitat_percentile, na.rm = TRUE),
+            min_habitat_percentile = min(habitat_percentile, na.rm = TRUE))
+
+hotspots %>% count(veg_class, sort = TRUE)
+
+```
+
+How the simulated pigs use the patches: each visit is a run of consecutive steps in one patch. This reads the simulated trajectories saved by the prediction notebook (4.5 GB), so the visits are saved with the model run, and read from there the next time.
+
+```{r}
+#| label: hotspot-visits
+
+visits_file <- paste0(model_dir, "hotspot_visits.rds")
+
+if (file.exists(visits_file)) {
+  hotspot_visits <- readRDS(visits_file)
+} else {
+  # data.table::fread reads the 46 million locations much faster than read_csv
+  sims <- data.table::fread(
+    paste0(model_dir, "deepSSF_trajectories/deepSSF_pigs_2500traj_18520steps_2026-12-17.csv"),
+    select = c("trajectory_id", "step", "x", "y", "yday"))
+
+  # drop the burn-in, as for the heatmaps
+  sims <- sims[sims$step >= 1000, ]
+
+  # the hot patch each location is in (NA if none)
+  sims$patch <- values(hot_patches)[cellFromXY(hot_patches, cbind(sims$x, sims$y)), 1]
+  sims$month <- month(as_date("2025-12-31") + floor(sims$yday))
+
+  # simulated locations in each month, to give the share in the patches
+  month_totals <- sims %>% count(month, name = "locations")
+
+  # a new visit starts whenever the trajectory or the patch changes
+  sims$visit <- data.table::rleid(sims$trajectory_id, sims$patch)
+  visits <- sims %>%
+    filter(!is.na(patch)) %>%
+    group_by(visit) %>%
+    summarise(trajectory_id = first(trajectory_id),
+              patch = first(patch),
+              steps = n(),
+              start_step = first(step),
+              month = first(month))
+
+  hotspot_visits <- list(visits = visits, month_totals = month_totals)
+  saveRDS(hotspot_visits, visits_file)
+  rm(sims)
+}
+
+# visits, and how long they last (steps are half an hour apart)
+hotspot_visits$visits %>%
+  summarise(visits = n(),
+            trajectories = n_distinct(trajectory_id),
+            median_hours = median(steps) / 2,
+            q90_hours = quantile(steps, 0.9) / 2,
+            max_days = max(steps) / 48)
+
+# on how many different days does a trajectory visit the same patch?
+hotspot_visits$visits %>%
+  group_by(trajectory_id, patch) %>%
+  summarise(days = n_distinct(start_step %/% 48), .groups = "drop") %>%
+  summarise(median_days = median(days), q90_days = quantile(days, 0.9), max_days = max(days))
+
+# share of each month's simulated locations that are in the patches
+hotspot_visits$visits %>%
+  group_by(month) %>%
+  summarise(in_patches = sum(steps)) %>%
+  left_join(hotspot_visits$month_totals, by = "month") %>%
+  mutate(share = in_patches / locations)
+
+```
+
+The six largest patches, each in a 2.4 km square centred on its busiest cell. Top row: the satellite imagery, lightly shaded and outlined where the dry-season simulations put 300 to 2,000 locations in a 40 m cell (yellow), and more than 2,000 (`hot_threshold`), i.e. the hotspot cells themselves (red), with any GPS fixes (cyan). Unshaded cells have 300 or fewer. The levels are set by `contour_levels`. Below: the dry-season simulated space use, the habitat selection surface (day 200, 12:00) and the elevation.
+
+```{r}
+#| label: hotspot-figure
+#| fig-width: 12
+#| fig-height: 8.5
+
+hotspot_n <- 6
+# half the width of each panel (m)
+hotspot_half <- 1200
+
+# dry-season simulated locations per cell that are shaded and outlined on the imagery:
+# high use (yellow), and the hotspot cells (red)
+contour_levels <- c(300, hot_threshold)
+contour_classes <- c(paste0(scales::comma(contour_levels[1]), " to ", scales::comma(contour_levels[2])),
+                     paste0("over ", scales::comma(contour_levels[2]), " (hotspot cells)"))
+contour_colours <- set_names(c("yellow", "red"), contour_classes)
+
+dem <- rast("mapping/DEM_east_alligator_3112.tif")
+
+hotspot_windows <- map(seq_len(hotspot_n), function(i) {
+  ext(hotspots$x[i] - hotspot_half, hotspots$x[i] + hotspot_half,
+      hotspots$y[i] - hotspot_half, hotspots$y[i] + hotspot_half)
+})
+
+# the same colour limits in every panel of a row, so each row has one legend
+range_over_windows <- function(r) {
+  range(unlist(map(hotspot_windows, ~ values(crop(r, .x), na.rm = TRUE))))
+}
+sims_limits <- range_over_windows(log1p(heatmaps$dry))
+habitat_limits <- range_over_windows(habitat_dry)
+dem_limits <- range_over_windows(dem)
+
+panel_theme <- theme_void(base_size = 8) +
+  theme(panel.border = element_rect(fill = NA, colour = "grey20", linewidth = 0.3),
+        plot.title = element_text(size = 7, hjust = 0.5, margin = margin(b = 2)))
+
+imagery_panels <- list()
+sims_panels <- list()
+habitat_panels <- list()
+dem_panels <- list()
+
+for (i in seq_len(hotspot_n)) {
+
+  win <- hotspot_windows[[i]]
+  win_coords <- coord_sf(crs = 3112, expand = FALSE,
+                         xlim = c(win$xmin, win$xmax), ylim = c(win$ymin, win$ymax))
+  sims_win <- crop(log1p(heatmaps$dry), win)
+  gps_win <- gps %>%
+    filter(between(x1_, win$xmin, win$xmax), between(y1_, win$ymin, win$ymax))
+
+  # the cells above each contour level, for the shading
+  shading_win <- as.data.frame(crop(heatmaps$dry, win), xy = TRUE, na.rm = TRUE) %>%
+    rename(locations = 3) %>%
+    filter(locations > contour_levels[1]) %>%
+    mutate(class = factor(if_else(locations > contour_levels[2], contour_classes[2], contour_classes[1]),
+                          levels = contour_classes))
+
+  imagery_panels[[i]] <- ggplot() +
+    geom_spatraster_rgb(data = crop(sat, win)) +
+    # light shading inside each level, and its outline
+    # tiles rather than geom_raster(), as only some cells are shaded
+    geom_tile(data = shading_win, aes(x = x, y = y, fill = class), alpha = 0.15,
+              width = res(heatmaps$dry)[1], height = res(heatmaps$dry)[2]) +
+    geom_spatraster_contour(data = sims_win, breaks = log1p(contour_levels[1]),
+                            colour = "yellow", linewidth = 0.3) +
+    geom_spatraster_contour(data = sims_win, breaks = log1p(contour_levels[2]),
+                            colour = "red", linewidth = 0.4) +
+    geom_point(data = gps_win, aes(x = x1_, y = y1_), colour = gps_colour, size = 0.2) +
+    scale_fill_manual("Dry-season simulated\nlocations per 40 m cell\n(shaded and outlined)",
+                      values = contour_colours, limits = contour_classes, drop = FALSE,
+                      guide = guide_legend(override.aes = list(alpha = 0.5))) +
+    win_coords +
+    labs(title = paste0("Patch ", i, ": ", scales::comma(hotspots$dry_locations[i]),
+                        " locations\n", nrow(gps_win), " GPS fixes in view, ",
+                        round(hotspots$dist_to_dry_fix_km[i], 1), " km to nearest")) +
+    panel_theme
+
+  sims_panels[[i]] <- ggplot() +
+    geom_spatraster(data = sims_win) +
+    scale_fill_viridis_c("Dry-season simulated\nlocations, log(1 + n)",
+                         option = "magma", limits = sims_limits, na.value = NA) +
+    win_coords + panel_theme
+
+  habitat_panels[[i]] <- ggplot() +
+    geom_spatraster(data = crop(habitat_dry, win)) +
+    scale_fill_viridis_c("Habitat selection\n(log probability,\nday 200, 12:00)",
+                         limits = habitat_limits, na.value = NA) +
+    win_coords + panel_theme
+
+  dem_panels[[i]] <- ggplot() +
+    geom_spatraster(data = crop(dem, win)) +
+    scale_fill_gradientn("Elevation (m)", colours = terrain.colors(10),
+                         limits = dem_limits, na.value = NA) +
+    win_coords + panel_theme
+}
+
+p_hotspots <- wrap_plots(c(imagery_panels, sims_panels, habitat_panels, dem_panels),
+                         ncol = hotspot_n) +
+  plot_layout(guides = "collect") +
+  plot_annotation(
+    caption = str_wrap(paste0("Rows, top to bottom: satellite imagery, shaded and outlined by the number of ",
+                              "dry-season simulated locations per cell, with GPS fixes (cyan); dry-season ",
+                              "simulated locations; habitat selection surface (day 200, 12:00); elevation. ",
+                              "Each panel is ", 2 * hotspot_half / 1000,
+                              " km across, centred on the patch's busiest cell."), width = 200),
+    theme = theme(plot.caption = element_text(size = 7, hjust = 0)))
+
+p_hotspots
+
+ggsave(paste0(outputs_dir, "dry_season_hotspots.png"), p_hotspots,
+       width = 300, height = 215, units = "mm", dpi = 300, bg = "white")
+
+```
+
+What the hotspots are:
+
+- **Where.** `r nrow(hotspots)` small patches, mostly 40–200 m across. Most are low-lying strips of green vegetation on the floodplain (mapped as floodplain sedgeland), and some are along tidal creek banks (mudflat and mangrove). Their busiest cells are among the most attractive cells in the model's dry-season habitat selection surface (a median percentile of `r round(median(hotspots$habitat_percentile, na.rm = TRUE), 1)`). They are a median of `r round(median(hotspots$dist_to_dry_fix_km), 1)` km from the nearest dry-season GPS fix, and only `r sum(hotspots$in_pig_ranges)` of them is inside the collared pigs' home ranges.
+- **How the simulated pigs use them.** The simulated pigs do not get stuck in them. Almost every trajectory visits some of them, usually for an hour or two at a time, and a pig that lives near one comes back to it on many days. Their use peaks from July to September, when about 5% of all the simulated locations are in them.
+- **Why the GPS fixes are not in them.** Within the collared pigs' home ranges, the model's most-used cells are where the collared pigs concentrate (the P/E ratio rises steadily). So the fall over the mapped area reflects where the collared pigs lived, rather than a poor ranking of cells within their ranges. The simulated pigs are not tied to a home range, so they find, and return to, the most attractive patches anywhere in the landscape.
+- **Do pigs use them?** The aerial survey and shooting records cover a wider area than the collared pigs, and they have no pig records in the hotspot cells either (see the next section). But the cells are so small that only a few records would be expected there even if pigs used them heavily, so this is still open. A targeted survey or camera traps at a few of the larger patches would answer it.
+
+# Aerial survey and shooting records
+
+Independent records of pigs (and other species) from three sources, kept where they fall in the mapped area:
+
+- **Aerial survey, August 2025**: a helicopter double-count survey of pigs on 9 August 2025 (`KNP SS 250809_survey_pig.csv`), with the number of pigs in each group.
+- **Aerial surveys, 2001–2024**: Kakadu-wide aerial surveys of large feral animals, by helicopter and fixed-wing aircraft (`KNP_Survey_2001_2024_ANIMALS.csv`), with the number seen. The dates are in several formats, so the month and year come from the survey name (e.g. `Jun-24`). Some records have no number seen (0); they count as records, but not as animals.
+- **Aerial shooting, 2026**: the feral animal control records from March to October 2026 (`FeralControl_March_Oct2026.csv`), with the number of animals seen (which includes those shot).
+
+Each record is assigned to a season by its month (wet = November to April), as for the GPS fixes. The surveys and shooting are from different years to the simulations, so they can only be matched to them by season. All the pig records, and all but one of the records of other species (a horse in a 2003 wet-season survey), are from the dry season, so the records are compared with the dry-season surface only, and that one wet-season record is left out.
+
+```{r}
+#| label: observation-data
+
+survey_2025 <- read_csv("data/KNP SS 250809_survey_pig.csv",
+                        col_select = c(timestamp, latitude, longitude, animal_id, count),
+                        show_col_types = FALSE) %>%
+  transmute(source = "Aerial survey 2025", date = as_date(timestamp),
+            species = str_to_sentence(animal_id), count, lon = longitude, lat = latitude)
+
+surveys_2001_2024 <- read_csv("data/KNP_Survey_2001_2024_ANIMALS.csv",
+                              col_select = c(Survey_name, Lat_Y, Long_X, Species, Num_Seen),
+                              show_col_types = FALSE) %>%
+  transmute(source = "Aerial surveys 2001–2024", date = my(Survey_name),
+            species = Species, count = Num_Seen, lon = Long_X, lat = Lat_Y)
+
+shooting_2026 <- read_csv("data/FeralControl_March_Oct2026.csv",
+                          col_select = c(Time, FeralSpecies, NumberShot, NumberObserved,
+                                         Coordinate_XMin, Coordinate_YMin),
+                          show_col_types = FALSE) %>%
+  transmute(source = "Shooting 2026", date = as_date(dmy_hms(Time)), species = FeralSpecies,
+            count = pmax(NumberObserved, NumberShot), lon = Coordinate_XMin, lat = Coordinate_YMin)
+
+observations <- bind_rows(survey_2025, surveys_2001_2024, shooting_2026) %>%
+  filter(!is.na(lon), !is.na(lat)) %>%
+  mutate(count = replace_na(count, 0),
+         # one name for each species across the three sources
+         species = case_when(str_detect(species, "cattle|Bullocky") ~ "Cattle",
+                             species == "Other species" ~ "Other",
+                             TRUE ~ species),
+         season = if_else(month(date) %in% c(11, 12, 1:4), "wet", "dry"),
+         year = year(date)) %>%
+  st_as_sf(coords = c("lon", "lat"), crs = 4326) %>%
+  st_transform(3112)
+
+observations <- observations %>%
+  mutate(x = st_coordinates(observations)[, 1],
+         y = st_coordinates(observations)[, 2]) %>%
+  st_drop_geometry() %>%
+  filter(between(x, map_bbox[["xmin"]], map_bbox[["xmax"]]),
+         between(y, map_bbox[["ymin"]], map_bbox[["ymax"]]))
+
+# records and animals in the mapped area
+observations %>%
+  group_by(source, species, season) %>%
+  summarise(records = n(),
+            animals = sum(count),
+            years = paste(sort(unique(year)), collapse = ", "),
+            .groups = "drop")
+
+# all the pig records are from the dry season, so only the dry-season records are kept
+observations <- observations %>% filter(season == "dry")
+
+```
+
+## Maps
+
+The dry-season space use with the survey and shooting records. The fill colour is the species, the shape is the source, and the size is the number of animals seen (records with no number are drawn at the size of 1). To draw all the records at the same size, comment out the first `geom_point()` layer and uncomment the second. The GPS fixes are left off, but the dry-season fixes can be added by uncommenting their line.
+
+```{r}
+#| label: observation-colours
+
+# fill colour of each species, chosen to stand out from the plasma palette and the imagery
+species_colours <- c(Pig = "#00F5D4", Buffalo = "white", Cattle = "#3A86FF",
+                     Horse = "#39FF14", Donkey = "#8D99AE", Cat = "black", Other = "grey60")
+
+# shape of each source (shapes 21 to 25 take a fill colour)
+source_shapes <- c("Aerial survey 2025" = 21, "Aerial surveys 2001–2024" = 24,
+                   "Shooting 2026" = 22)
+
+# the largest groups are drawn first, so the smaller ones are not hidden under them
+observations <- observations %>% arrange(desc(count))
+
+```
+
+```{r}
+#| label: map-observations-dry
+#| fig-width: 7.1
+#| fig-height: 7
+
+p_obs_dry <- ggplot() +
+  geom_spatraster_rgb(data = sat, maxcell = 5e6) +
+  geom_raster(data = use_df %>% filter(period == "dry"),
+              aes(x = x, y = y, fill = use, alpha = alpha)) +
+  scale_fill_viridis_c("Simulated space use (proportion of locations per cell)",
+                       option = surface_palette, transform = "log10",
+                       limits = use_limits, oob = scales::squish,
+                       labels = scales::label_log(),
+                       guide = guide_colourbar(order = 1)) +
+  scale_alpha_identity() +
+  # a second fill scale, for the species
+  ggnewscale::new_scale_fill() +
+  # observed dry-season GPS fixes (uncomment this line to show them)
+  # geom_point(data = gps %>% filter(season == "dry"), aes(x = x1_, y = y1_), colour = "white", shape = 16, size = gps_size, stroke = 0, alpha = gps_alpha) +
+  # dry-season survey and shooting records, sized by the number of animals seen...
+  geom_point(data = observations,
+             aes(x = x, y = y, fill = species, shape = source, size = pmax(count, 1)),
+             colour = "black", stroke = 0.25, alpha = 0.9) +
+  # ...or all the same size (comment out the layer above and uncomment this one)
+  # geom_point(data = observations, aes(x = x, y = y, fill = species, shape = source),
+  #            colour = "black", stroke = 0.25, alpha = 0.9, size = 1.5) +
+  scale_fill_manual("Species", values = species_colours,
+                    guide = guide_legend(order = 2, nrow = 1, override.aes = list(shape = 21, size = 2.5),
+                                        theme = theme(legend.key.width = unit(3, "mm")))) +
+  scale_shape_manual("Records", values = source_shapes,
+                     guide = guide_legend(order = 3, nrow = 1, override.aes = list(fill = "grey80", size = 2.5),
+                                         theme = theme(legend.key.width = unit(3, "mm")))) +
+  scale_size_area("Animals seen", max_size = 4, breaks = c(1, 5, 20, 50),
+                  guide = guide_legend(order = 4, nrow = 1, override.aes = list(shape = 21, fill = "grey80"),
+                                      theme = theme(legend.key.width = unit(3, "mm")))) +
+  map_scale_bar() +
+  map_north_arrow() +
+  coord_sf(crs = 3112, expand = FALSE,
+           xlim = map_bbox[c("xmin", "xmax")], ylim = map_bbox[c("ymin", "ymax")]) +
+  labs(caption = sat_credit) +
+  map_theme +
+  theme(legend.position = "bottom",
+        legend.box = "vertical",
+        legend.key.width = unit(16, "mm"),
+        legend.key.height = unit(3, "mm"))
+
+p_obs_dry
+
+ggsave(paste0(outputs_dir, "space_use_dry_surveys_shooting.png"), p_obs_dry,
+       width = figure_width, height = figure_width * map_aspect + 45,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+
+## Boyce index
+
+The dry-season surface is compared with the dry-season records, over the mapped area. The index is calculated in two ways: with one value per record (each sighting or shooting location counts once), and with one value per animal seen (a group of 10 pigs counts 10 times). Combinations with fewer than `min_records` records are skipped.
+
+```{r}
+#| label: boyce-observations
+
+min_records <- 10
+
+# predicted values at the survey and shooting records
+observation_values <- terra::extract(boyce_surfaces, as.matrix(observations[, c("x", "y")])) %>%
+  as_tibble() %>%
+  bind_cols(observations)
+
+# pigs: each source, and all of them together; other species: each one, and all of
+# them together, from all three sources
+observation_design <- bind_rows(
+  crossing(species = "Pig",
+           data = c(names(source_shapes), "All surveys and shooting")),
+  crossing(species = c(sort(setdiff(unique(observations$species), "Pig")), "All other species"),
+           data = "All surveys and shooting")) %>%
+  crossing(weighting = c("Records", "Animals seen"))
+
+observation_results <- list()
+observation_curves <- list()
+
+for (i in seq_len(nrow(observation_design))) {
+
+  design <- observation_design[i, ]
+
+  obs <- observation_values %>%
+    filter(design$data == "All surveys and shooting" | source == design$data,
+           species == design$species | (design$species == "All other species" & species != "Pig"))
+
+  # skip the combinations with too few records
+  if (nrow(obs) < min_records) next
+
+  # one value per record, or one per animal seen
+  values <- obs$dry
+  if (design$weighting == "Animals seen") values <- rep(values, obs$count)
+
+  cbi <- ecospat.boyce(fit = background_values$mapped$dry, obs = values, PEplot = FALSE)
+
+  observation_results[[i]] <- design %>%
+    mutate(n_records = nrow(obs), n_animals = sum(obs$count), cbi = cbi$cor)
+  observation_curves[[i]] <- design %>%
+    select(species, data, weighting) %>%
+    crossing(tibble(predicted = cbi$HS, pe_ratio = cbi$F.ratio))
+}
+
+observation_results <- bind_rows(observation_results)
+observation_curves <- bind_rows(observation_curves)
+
+observation_results %>%
+  select(species, data, n_records, n_animals, weighting, cbi) %>%
+  pivot_wider(names_from = weighting, values_from = cbi)
+
+write_csv(observation_results, paste0(outputs_dir, "boyce_index_surveys_shooting.csv"))
+
+# pig records in the dry-season hotspot cells (more than hot_threshold dry-season simulated
+# locations, see the hotspots section), and the number expected if pigs used those cells
+# no more than anywhere else in the mapped area
+observation_values %>%
+  filter(species == "Pig") %>%
+  summarise(records = n(),
+            in_hot_cells = sum(dry > log1p(hot_threshold)),
+            expected_at_random = records * mean(dry_mapped > hot_threshold))
+
+# look up one index, for the text below
+obs_cbi_of <- function(data, species = "Pig", weighting = "Records") {
+  observation_results$cbi[observation_results$data == data & observation_results$species == species &
+                            observation_results$weighting == weighting]
+}
+
+```
+
+### Predicted-to-expected curves: pigs
+
+Colour is the source, and the line type is whether each record or each animal seen counts once. The indices are in the legend: counting each record once, then each animal seen.
+
+```{r}
+#| label: boyce-curves-observations
+#| fig-width: 5.5
+#| fig-height: 3.75
+
+source_colours <- c("Aerial survey 2025" = "#1B9E77", "Aerial surveys 2001–2024" = "#D95F02",
+                    "Shooting 2026" = "#7570B3", "All surveys and shooting" = "black")
+
+# legend labels with the indices: each record once, then each animal seen once
+source_labels <- map_chr(names(source_colours), function(data_name) {
+  paste0(data_name, " (", sprintf("%.3f", obs_cbi_of(data_name)), ", ",
+         sprintf("%.3f", obs_cbi_of(data_name, weighting = "Animals seen")), ")")
+})
+
+p_boyce_obs <- observation_curves %>%
+  filter(species == "Pig") %>%
+  mutate(data = factor(data, levels = names(source_colours)),
+         weighting = factor(weighting, levels = c("Records", "Animals seen"))) %>%
+  ggplot(aes(x = predicted, y = pe_ratio, colour = data, linetype = weighting)) +
+  geom_hline(yintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_line(linewidth = 0.5) +
+  scale_colour_manual("Pig records (CBI: records, animals seen)", values = source_colours,
+                      breaks = names(source_colours), labels = source_labels) +
+  scale_linetype_manual("Each counts once", values = c("Records" = "solid", "Animals seen" = "dotted")) +
+  scale_x_continuous("Predicted use, dry-season surface\nlog(1 + simulated locations per cell)") +
+  scale_y_continuous("Predicted-to-expected ratio") +
+  theme_bw(base_size = 9) +
+  # the legends inside the top left of the plot, where the curves are low
+  theme(legend.position = "inside", legend.position.inside = c(0.02, 0.98),
+        legend.justification = c(0, 1), legend.box = "vertical", legend.box.just = "left",
+        legend.background = element_rect(fill = alpha("white", 0.85), colour = NA),
+        legend.key = element_blank(), legend.key.height = unit(3.5, "mm"),
+        legend.title = element_text(size = 7.5), legend.text = element_text(size = 7),
+        panel.grid.minor = element_blank(), legend.key.width = unit(8, "mm"))
+
+p_boyce_obs
+
+ggsave(paste0(outputs_dir, "boyce_curves_surveys_shooting.png"), p_boyce_obs,
+       width = 140, height = 95, units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+### Other species
+
+Out of interest, how the pig space use surfaces line up with the records of the other species, with the pig records from all sources for comparison. Only combinations with at least `min_records` records are shown.
+
+```{r}
+#| label: boyce-curves-other-species
+#| fig-width: 5.5
+#| fig-height: 3.75
+
+# legend labels with the indices: each record once, then each animal seen once
+species_in_plot <- c("Pig", setdiff(unique(observation_curves$species), "Pig"))
+species_labels <- map_chr(species_in_plot, function(species_name) {
+  paste0(species_name, " (",
+         sprintf("%.3f", obs_cbi_of("All surveys and shooting", species = species_name)), ", ",
+         sprintf("%.3f", obs_cbi_of("All surveys and shooting", species = species_name,
+                                    weighting = "Animals seen")), ")")
+})
+
+p_boyce_species <- observation_curves %>%
+  filter(data == "All surveys and shooting") %>%
+  mutate(species = factor(species, levels = species_in_plot),
+         weighting = factor(weighting, levels = c("Records", "Animals seen"))) %>%
+  ggplot(aes(x = predicted, y = pe_ratio, colour = species, linetype = weighting)) +
+  geom_hline(yintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_line(linewidth = 0.5) +
+  scale_colour_brewer("Species (CBI: records, animals seen)", palette = "Dark2",
+                      breaks = species_in_plot, labels = species_labels) +
+  scale_linetype_manual("Each counts once", values = c("Records" = "solid", "Animals seen" = "dotted")) +
+  scale_x_continuous("Predicted use, dry-season surface\nlog(1 + simulated locations per cell)") +
+  scale_y_continuous("Predicted-to-expected ratio") +
+  theme_bw(base_size = 9) +
+  # the legends inside the top left of the plot, where the curves are low
+  theme(legend.position = "inside", legend.position.inside = c(0.02, 0.98),
+        legend.justification = c(0, 1), legend.box = "vertical", legend.box.just = "left",
+        legend.background = element_rect(fill = alpha("white", 0.85), colour = NA),
+        legend.key = element_blank(), legend.key.height = unit(3.5, "mm"),
+        legend.title = element_text(size = 7.5), legend.text = element_text(size = 7),
+        panel.grid.minor = element_blank(), legend.key.width = unit(8, "mm"))
+
+p_boyce_species
+
+ggsave(paste0(outputs_dir, "boyce_curves_other_species.png"), p_boyce_species,
+       width = 140, height = 95, units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+# All pig observations on one plot
+
+The P/E curves of the GPS fixes, the aerial survey records and the shooting records of pigs on one plot, each compared with the surface of its own season, over the mapped area (one value per fix or record). The GPS fixes are split by season; the surveys and shooting are all from the dry season.
+
+```{r}
+#| label: boyce-all-pigs
+
+# each set of observations, and the seasonal surface it is compared with
+all_pig_values <- bind_rows(
+  obs_values %>%
+    transmute(data = paste0("GPS fixes, ", season, " season"), season, wet, dry),
+  observation_values %>%
+    filter(species == "Pig") %>%
+    transmute(data = if_else(source == "Shooting 2026", "Aerial shooting, dry season",
+                             "Aerial surveys, dry season"),
+              season, wet, dry))
+
+all_pig_results <- list()
+all_pig_curves <- list()
+
+for (data_name in unique(all_pig_values$data)) {
+
+  obs <- all_pig_values %>% filter(data == data_name)
+  surface <- unique(obs$season)
+
+  cbi <- ecospat.boyce(fit = background_values$mapped[[surface]], obs = obs[[surface]], PEplot = FALSE)
+
+  all_pig_results[[data_name]] <- tibble(data = data_name, surface = surface, n = nrow(obs), cbi = cbi$cor)
+  all_pig_curves[[data_name]] <- tibble(data = data_name, predicted = cbi$HS, pe_ratio = cbi$F.ratio)
+}
+
+all_pig_results <- bind_rows(all_pig_results)
+all_pig_curves <- bind_rows(all_pig_curves)
+
+all_pig_results
+
+write_csv(all_pig_results, paste0(outputs_dir, "boyce_index_all_pig_observations.csv"))
+
+# look up one index, for the text below
+all_cbi_of <- function(data) {
+  all_pig_results$cbi[all_pig_results$data == data]
+}
+
+```
+
+```{r}
+#| label: boyce-curves-all-pigs
+#| fig-width: 5.5
+#| fig-height: 3.75
+
+# the GPS fixes in their season's colour, the surveys and shooting in their own colours
+all_data_colours <- c("GPS fixes, wet season" = unname(season_colours["wet"]),
+                      "GPS fixes, dry season" = unname(season_colours["dry"]),
+                      "Aerial surveys, dry season" = "black",
+                      "Aerial shooting, dry season" = "#7570B3")
+
+# legend labels with the indices
+all_data_labels <- map_chr(names(all_data_colours), function(data_name) {
+  paste0(data_name, ": CBI = ", sprintf("%.3f", all_cbi_of(data_name)))
+})
+
+p_boyce_all <- all_pig_curves %>%
+  mutate(data = factor(data, levels = names(all_data_colours))) %>%
+  ggplot(aes(x = predicted, y = pe_ratio, colour = data)) +
+  geom_hline(yintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_line(linewidth = 0.6) +
+  scale_colour_manual("Pig observations", values = all_data_colours,
+                      breaks = names(all_data_colours), labels = all_data_labels) +
+  scale_x_continuous("Predicted use, surface of the same season\nlog(1 + simulated locations per cell)") +
+  scale_y_continuous("Predicted-to-expected ratio") +
+  theme_bw(base_size = 9) +
+  # the legend inside the top left of the plot, where the curves are low
+  theme(legend.position = "inside", legend.position.inside = c(0.02, 0.98),
+        legend.justification = c(0, 1),
+        legend.background = element_rect(fill = alpha("white", 0.85), colour = NA),
+        legend.key = element_blank(), legend.key.height = unit(3.5, "mm"),
+        legend.title = element_text(size = 7.5), legend.text = element_text(size = 7),
+        panel.grid.minor = element_blank(), legend.key.width = unit(8, "mm"))
+
+p_boyce_all
+
+ggsave(paste0(outputs_dir, "boyce_curves_all_pig_observations.png"), p_boyce_all,
+       width = 140, height = 95, units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+What the survey and shooting records show:
+
+- **Pigs.** The independent pig records fit the dry-season surface well. Counting each record once, the `r sum(observations$species == "Pig")` pig records give a Boyce index of `r obs_cbi_of("All surveys and shooting")`. By source: `r obs_cbi_of("Aerial survey 2025")` for the 2025 aerial survey, `r obs_cbi_of("Shooting 2026")` for the 2026 shooting, and `r obs_cbi_of("Aerial surveys 2001–2024")` for the 2001–2024 surveys (whose pig records are from 2009, 2015 and 2024, before the simulated year).
+- **Records or animals.** Counting each animal seen once mostly lowers the index (`r obs_cbi_of("All surveys and shooting", weighting = "Animals seen")` for all the sources). A few large groups each count many times at a single predicted value, which makes the P/E curves jagged. With this few records, the number of records is the more robust measure of where the pigs are.
+- **The highest predicted use.** As for the GPS fixes over the mapped area, the P/E ratio peaks at about 7.7 on the x-axis and falls to 0 above it: none of the pig records are in the dry-season hotspot cells (printed above). Those cells are so small that fewer than one record would be expected there at random, and only a few even if pigs used them 20 times more than average, so this is weak evidence either way.
+- **Other species.** Only `r sum(observations$species != "Pig")` records of other species fall in the mapped area, too few for a reliable index for any one species (`min_records` is `r min_records`), so only the pooled curve is shown. It is noisy, and its index (`r obs_cbi_of("All surveys and shooting", species = "All other species")`) should not be read as a test of whether the pig surfaces predict other species. Four of those records are buffalo with no number recorded. The 2001–2024 surveys were park-wide, so testing the other species properly would need predictions over a larger area.
+- **On one plot.** Over the mapped area, the survey and shooting records fit the dry-season surface (`r all_cbi_of("Aerial surveys, dry season")` for the surveys and `r all_cbi_of("Aerial shooting, dry season")` for the shooting) about as well as the dry-season GPS fixes do (`r all_cbi_of("GPS fixes, dry season")`). All three curves rise together up to about 7.5 on the x-axis and fall to 0 in the hotspot cells above it. The wet-season GPS fixes fit the wet-season surface better (`r all_cbi_of("GPS fixes, wet season")`), with P/E ratios up to about 30.
 
 # Validating landscape connectivity: options
 

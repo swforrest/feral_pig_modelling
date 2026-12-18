@@ -37,6 +37,9 @@ Fitting a deepSSF model to the GPS data of the feral pigs.
 [**Predictions**](deepssf_piggies_predict_hab-prob_start.ipynb)\
 Generating predictions of feral pig movement from the trained deepSSF model.
 
+[**Prediction Maps and Validation**](deepSSF_prediction_maps.qmd)\
+Maps of the simulated space use and landscape connectivity (betweenness) for the whole year and the wet and dry seasons, and how well the space use predictions match the GPS fixes, aerial surveys and shooting records (continuous Boyce index).
+
 [**Inference**](deepssf_piggies_inference_landcover.ipynb)\
 Interrogating the trained deepSSF model: how selection of each landcover class, and the movement kernel, change with time of day, time of year and weather.
 
