@@ -1,0 +1,1062 @@
+---
+title: "deepSSF prediction maps"
+subtitle: "Simulated space use and landscape connectivity, East Alligator"
+author: "Scott Forrest"
+date: "`r Sys.Date()`"
+execute:
+  cache: false
+  warning: false
+bibliography: paperpile.bib
+toc: true
+number-sections: false
+format:
+  html:
+    self-contained: false
+    code-fold: true
+    code-summary: "Show code"
+    code-tools: true
+    df-print: paged
+    code-line-numbers: true
+    code-overflow: scroll
+    fig-format: png
+    fig-dpi: 300
+editor:
+  source
+abstract: |
+  Publication figures of the space use and landscape connectivity predicted by the deepSSF model [@Forrest2026-eg], made from the GeoTIFFs written by the prediction notebook (`deepssf_piggies_predict_hab-prob_start.ipynb`). Nothing is simulated here: the simulated space use (heatmaps) and betweenness surfaces are read in, mapped over satellite imagery with the observed GPS fixes, and the space use surfaces are evaluated against the GPS fixes with the continuous Boyce index.
+---
+
+# Load packages
+
+```{r}
+#| label: packages
+#| message: false
+#| warning: false
+
+library(tidyverse)
+packages <- c("terra", "sf",
+              # satellite basemaps and map furniture
+              "maptiles", "tidyterra", "ggspatial", "patchwork",
+              # continuous Boyce index
+              "ecospat")
+walk(packages, require, character.only = T)
+
+# prevent scientific notation in outputs
+options(scipen = 999)
+
+```
+
+# Model run and files
+
+The GeoTIFFs below are all in the output directory of one training run. The prediction notebook simulated 2,500 trajectories from the fitted model, starting at locations drawn from the habitat selection surface, for 18,520 half-hourly steps each. The first 1,000 steps (about three weeks) of every trajectory were discarded as burn-in, which leaves one year of simulated movement, from 31 October 2025 to 31 October 2026. Where a pig's 1 km window reached past the edge of the landscape, the simulation mirrored the landscape back across the edge (`edge_padding = "reflect"` in deepssf), so the simulated pigs are not drawn to the edge (see the space use section).
+
+- **Space use (heatmaps)**: the number of simulated locations in each 40 m cell, for the whole year and for the wet (November to April) and dry (May to October) seasons.
+- **Betweenness**: a network of 100 m cells, with an edge wherever a simulated pig moved from one cell to the next, and the betweenness of each cell (the number of shortest paths through the network that pass through it) [@Bastille-Rousseau2018-fi; @Hofmann2023-ii]. Each season uses steps 1,000 to 3,499 (52 days) of the longest unbroken stretch of that season in all 2,500 trajectories: 22 November 2025 to 13 January 2026 for the wet season, and 22 May to 13 July 2026 for the dry season.
+  - The **whole-year** surface (`_pooled`) is the union of the wet and dry networks: each trajectory contributes each move once, whether it made it in the wet season, the dry season or both. It was made with the notebook's betweenness code (`make_missing_tifs.py` in the run directory), as the notebook's `"full"` period would only cover the first 52 days after the burn-in.
+
+```{r}
+#| label: settings
+
+# the training run whose prediction GeoTIFFs are mapped
+model_dir <- "outputs/alphaearth/2026-10-29_1/"
+
+# simulated locations per 40 m cell
+heatmap_files <- c(
+  overall = "simulated_heatmap_2500traj_40m_burnin1000_full.tif",
+  wet     = "simulated_heatmap_2500traj_40m_burnin1000_wet.tif",
+  dry     = "simulated_heatmap_2500traj_40m_burnin1000_dry.tif")
+
+# betweenness per 100 m cell
+betweenness_files <- c(
+  overall = "betweenness_2500traj_100m_steps2500_pooled.tif",
+  wet     = "betweenness_2500traj_100m_steps2500_wet.tif",
+  dry     = "betweenness_2500traj_100m_steps2500_dry.tif")
+
+# the figures are saved with the model run
+outputs_dir <- paste0(model_dir, "figures/")
+dir.create(outputs_dir, showWarnings = FALSE, recursive = TRUE)
+
+# resolution of the saved figures, and the width of a double-column figure (mm)
+figure_dpi <- 600
+figure_width <- 180
+
+```
+
+## Colours
+
+The season colours are the same as in the other scripts. The space use and betweenness surfaces use the viridis `plasma` palette (dark purple through magenta to yellow), and the wet minus dry difference uses a purple (wet) to orange (dry) diverging palette (ColorBrewer PuOr).
+
+```{r}
+#| label: colours
+
+# seasons, matching the other scripts
+season_colours <- c(dry = "#FF973D", wet = "#5CB7FF")
+season_colours <- c(dry = "red", wet = "#5CB7FF")
+season_labels  <- c(dry = "Dry season", wet = "Wet season")
+
+# panel titles
+period_labels <- c(overall = "Whole year",
+                   wet = "Wet season (Nov–Apr)",
+                   dry = "Dry season (May–Oct)")
+
+# palette for the space use and betweenness surfaces ("magma" is a darker alternative)
+surface_palette <- "plasma"
+
+# the opacity of the surfaces runs from alpha_min (lowest values) to 1 (highest
+# values), so that areas the pigs rarely use fade into the satellite imagery
+alpha_min <- 0.25
+
+# wet minus dry difference: orange (used more in the dry) - white - purple (used more in the wet)
+diff_colours <- c("#E66101", "#FDB863", "#F7F7F7", "#B2ABD2", "#5E3C99")
+
+# observed GPS fixes, in a colour that stands out from the plasma palette and the imagery
+gps_colour <- "#00F5D4"
+gps_size <- 0.12
+gps_alpha <- 0.15
+
+```
+
+# Import GPS tracking data
+
+The observed fixes of the 19 pigs at East Alligator. The `season` column was set in the data preparation script (wet = November to April), which matches the seasons of the simulated surfaces.
+
+```{r}
+#| label: gps-data
+
+gps <- read_csv("data/pigs_east_alligator_steps_covs_20261015.csv",
+                col_select = c(name, pig_id, x1_, y1_, t1_, season),
+                show_col_types = FALSE) %>%
+  filter(!is.na(x1_), !is.na(y1_))
+
+gps_sf <- st_as_sf(gps, coords = c("x1_", "y1_"), crs = 3112, remove = FALSE)
+
+gps %>% count(season)
+
+```
+
+# Map extent, water and satellite imagery
+
+The maps cover the GPS fixes with a 2.25 km buffer, which is almost the whole prediction landscape.
+
+Water cells (the sea, rivers and permanent water bodies in the landcover map) are masked out of the surfaces, as pigs very rarely use them (1 of 254,397 fixes). Set `mask_water <- FALSE` to show the surfaces over water too.
+
+```{r}
+#| label: map-extent
+
+map_buffer <- 2250
+
+map_bbox <- gps_sf %>%
+  st_bbox() %>%
+  st_as_sfc() %>%
+  st_buffer(dist = map_buffer) %>%
+  # the buffer rounds the corners, so take the bounding box again
+  st_bbox()
+
+map_ext <- ext(map_bbox[["xmin"]], map_bbox[["xmax"]], map_bbox[["ymin"]], map_bbox[["ymax"]])
+
+# height of the map relative to its width, to size the saved figures
+map_aspect <- (map_bbox[["ymax"]] - map_bbox[["ymin"]]) / (map_bbox[["xmax"]] - map_bbox[["xmin"]])
+
+# water from the landcover map (1 = water), at 20 m
+mask_water <- TRUE
+water <- rast("mapping/water_east_alligator.tif")
+
+```
+
+### Satellite imagery
+
+Esri World Imagery tiles (as in the other scripts) are downloaded by `maptiles` and reprojected to EPSG:3112. The reprojected imagery is saved with the figures, and read from there the next time. The imagery is credited in the caption of each map.
+
+```{r}
+#| label: satellite-imagery
+
+# the zoom sets the resolution (14 is ~10 m per pixel)
+sat_zoom <- 14
+sat_file <- paste0(outputs_dir, "esri_world_imagery_z", sat_zoom, ".tif")
+
+if (file.exists(sat_file)) {
+  sat <- rast(sat_file)
+} else {
+  sat <- get_tiles(st_as_sfc(map_bbox), provider = "Esri.WorldImagery",
+                   zoom = sat_zoom, crop = TRUE)
+  writeRaster(sat, sat_file, datatype = "INT1U", overwrite = TRUE)
+}
+
+sat_credit <- get_credit("Esri.WorldImagery")
+
+# black and white scale bar, outlined and labelled in white so it shows over
+# the imagery. 'location' is the corner, e.g. "bl" (bottom left), "br"
+map_scale_bar <- function(location = "bl", width_hint = 0.2) {
+  annotation_scale(location = location, width_hint = width_hint, style = "bar",
+                   bar_cols = c("black", "white"), line_col = "white",
+                   line_width = 0.4, height = unit(0.15, "cm"),
+                   text_col = "white", text_cex = 0.6)
+}
+
+# small black and white north arrow (pointing to true north), in the same style
+map_north_arrow <- function(location = "tr", size = unit(0.6, "cm")) {
+  annotation_north_arrow(location = location, which_north = "true",
+                         height = size, width = size * 0.75,
+                         style = north_arrow_orienteering(fill = c("white", "black"),
+                                                          line_col = "white",
+                                                          text_col = "white",
+                                                          text_size = 6))
+}
+
+# no axes, as the maps have a scale bar, and a thin border around each map
+map_theme <- theme_void(base_size = 9) +
+  theme(panel.border = element_rect(fill = NA, colour = "grey20", linewidth = 0.4),
+        plot.title = element_text(size = 9, hjust = 0.5, margin = margin(b = 3)),
+        plot.tag = element_text(size = 10, face = "bold"),
+        plot.caption = element_text(size = 5.5, colour = "grey30"),
+        legend.title = element_text(size = 8),
+        legend.text = element_text(size = 7),
+        legend.title.position = "top",
+        plot.margin = margin(3, 3, 3, 3))
+
+```
+
+# Space use
+
+## Import the simulated heatmaps
+
+**The landscape edge.** An earlier run of these simulations filled the part of each window that hung off the landscape with -1. The model never saw that value in training (the GPS fixes are all at least 2.5 km from the edge), and it scored the cells along the edge far higher than anywhere else, so a quarter of the simulated locations piled up at the edge. The simulations here mirror the landscape past its edge instead. The share of each period's locations within 200 m of the edge (printed below) is now about 2%, a little less than the 2.6% of the landscape that strip covers.
+
+Each surface is divided by its number of simulated locations **within the mapped area** (about 95% of them), giving the proportion of that period's locations in the mapped area that fall in each cell. This puts the whole-year and seasonal surfaces on the same scale (the seasons have about the same number of days, but the whole year has twice as many locations).
+
+The values are very skewed (a few cells hold thousands of simulated locations, and many hold a handful), so they are shown on a log scale. The colour scale runs from the 1st to the 99.9th percentile of the occupied cells, and values outside it take the end colours. Cells no simulated pig entered are left transparent.
+
+```{r}
+#| label: import-heatmaps
+
+heatmaps <- rast(paste0(model_dir, heatmap_files))
+names(heatmaps) <- names(heatmap_files)
+
+# cells no simulated pig entered are stored as nodata - they hold 0 locations
+heatmaps <- classify(heatmaps, cbind(NA, 0))
+
+heatmaps
+global(heatmaps, "sum")
+
+# share of each period's simulated locations within 200 m of the edge of the landscape
+landscape_ext <- ext(heatmaps)
+heatmaps_inner <- crop(heatmaps, ext(landscape_ext$xmin + 200, landscape_ext$xmax - 200,
+                                     landscape_ext$ymin + 200, landscape_ext$ymax - 200))
+1 - global(heatmaps_inner, "sum")$sum / global(heatmaps, "sum")$sum
+
+# ...and the share outside the mapped area
+1 - global(crop(heatmaps, map_ext), "sum")$sum / global(heatmaps, "sum")$sum
+
+# proportion of each period's simulated locations within the mapped area in each cell
+heatmaps_prop <- crop(heatmaps, map_ext)
+heatmaps_prop <- heatmaps_prop / global(heatmaps_prop, "sum")$sum
+
+# for the maps: mask the water and drop the unvisited cells
+heatmaps_map <- heatmaps_prop
+if (mask_water) {
+  # proportion of each 40 m cell that is water
+  water_40 <- resample(water, heatmaps_map, method = "average")
+  heatmaps_map <- mask(heatmaps_map, water_40 > 0.5, maskvalues = 1)
+}
+heatmaps_map <- classify(heatmaps_map, cbind(0, NA))
+
+use_df <- as.data.frame(heatmaps_map, xy = TRUE, na.rm = FALSE) %>%
+  pivot_longer(-c(x, y), names_to = "period", values_to = "use") %>%
+  filter(!is.na(use))
+
+# the same colour scale for all three surfaces
+use_limits <- quantile(use_df$use, c(0.01, 0.999))
+use_limits
+
+# opacity, from alpha_min at the bottom of the colour scale to 1 at the top (on the log scale)
+use_df <- use_df %>%
+  mutate(alpha = alpha_min + (1 - alpha_min) *
+           pmin(pmax((log10(use) - log10(use_limits[[1]])) /
+                       (log10(use_limits[[2]]) - log10(use_limits[[1]])), 0), 1))
+
+```
+
+## Whole year
+
+The observed GPS fixes are drawn by the `geom_point()` line in each map. Comment that line out to hide them.
+
+```{r}
+#| label: map-use-overall
+#| fig-width: 7.1
+#| fig-height: 6.4
+
+p_use_overall <- ggplot() +
+  geom_spatraster_rgb(data = sat, maxcell = 5e6) +
+  geom_raster(data = use_df %>% filter(period == "overall"),
+              aes(x = x, y = y, fill = use, alpha = alpha)) +
+  # observed GPS fixes (comment out this line to hide them)
+  geom_point(data = gps, aes(x = x1_, y = y1_), colour = gps_colour,
+             shape = 16, size = gps_size, stroke = 0, alpha = gps_alpha) +
+  scale_fill_viridis_c("Simulated space use (proportion of locations per cell)",
+                       option = surface_palette, transform = "log10",
+                       limits = use_limits, oob = scales::squish,
+                       labels = scales::label_log()) +
+  scale_alpha_identity() +
+  map_scale_bar() +
+  map_north_arrow() +
+  coord_sf(crs = 3112, expand = FALSE,
+           xlim = map_bbox[c("xmin", "xmax")], ylim = map_bbox[c("ymin", "ymax")]) +
+  labs(caption = sat_credit) +
+  map_theme +
+  # a colourbar is 5 times the key size long, so this is an 80 mm bar
+  theme(legend.position = "bottom",
+        legend.key.width = unit(16, "mm"),
+        legend.key.height = unit(3, "mm"))
+
+p_use_overall
+
+ggsave(paste0(outputs_dir, "space_use_overall.png"), p_use_overall,
+       width = figure_width, height = figure_width * map_aspect + 25,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+## Wet and dry seasons
+
+Each season's map shows the GPS fixes from that season.
+
+```{r}
+#| label: map-use-seasons
+#| fig-width: 7.1
+#| fig-height: 3.8
+
+# one season's map, as the two maps only differ in the season
+season_use_map <- function(season_name) {
+  ggplot() +
+    geom_spatraster_rgb(data = sat, maxcell = 5e6) +
+    geom_raster(data = use_df %>% filter(period == season_name),
+                aes(x = x, y = y, fill = use, alpha = alpha)) +
+    # observed GPS fixes from the same season (comment out this line to hide them)
+    geom_point(data = gps %>% filter(season == season_name),
+               aes(x = x1_, y = y1_), colour = gps_colour,
+               shape = 16, size = gps_size, stroke = 0, alpha = gps_alpha) +
+    scale_fill_viridis_c("Simulated space use (proportion of locations per cell)",
+                         option = surface_palette, transform = "log10",
+                         limits = use_limits, oob = scales::squish,
+                         labels = scales::label_log()) +
+    scale_alpha_identity() +
+    coord_sf(crs = 3112, expand = FALSE,
+             xlim = map_bbox[c("xmin", "xmax")], ylim = map_bbox[c("ymin", "ymax")]) +
+    labs(title = period_labels[[season_name]]) +
+    map_theme
+}
+
+p_use_wet <- season_use_map("wet") + map_scale_bar(width_hint = 0.3)
+p_use_dry <- season_use_map("dry") + map_north_arrow()
+
+p_use_seasons <- (p_use_wet | p_use_dry) +
+  plot_layout(guides = "collect") +
+  plot_annotation(tag_levels = "A", caption = sat_credit) &
+  theme(legend.position = "bottom",
+        legend.key.width = unit(16, "mm"),
+        legend.key.height = unit(3, "mm"),
+        plot.caption = element_text(size = 5.5, colour = "grey30"))
+
+p_use_seasons
+
+ggsave(paste0(outputs_dir, "space_use_wet_dry.png"), p_use_seasons,
+       width = figure_width, height = (figure_width / 2) * map_aspect + 30,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+## Zoomed maps of the area with the most GPS data
+
+The zoomed maps show how the simulated space use lines up with the observed fixes, in the area with the most fixes. To find it, the fixes are counted on a 100 m grid, the counts are summed in a moving window the size of the zoomed map, and the window with the most fixes is chosen. To zoom somewhere else, set `inset_centre` by hand.
+
+```{r}
+#| label: inset-extent
+
+# width and height of the zoomed maps (m)
+inset_size <- 5000
+
+# number of fixes in each 100 m cell
+gps_grid <- rast(map_ext, resolution = 100, crs = "EPSG:3112")
+gps_count <- rasterize(vect(gps_sf), gps_grid, fun = "length")
+gps_count <- classify(gps_count, cbind(NA, 0))
+
+# number of fixes within a window of inset_size around each cell (an odd number of cells)
+window_cells <- 2 * floor(inset_size / 200) + 1
+fixes_in_window <- focal(gps_count, w = window_cells, fun = "sum", na.rm = TRUE)
+
+# keep the window inside the map
+fixes_in_window <- crop(fixes_in_window,
+                        ext(map_bbox[["xmin"]] + inset_size / 2, map_bbox[["xmax"]] - inset_size / 2,
+                            map_bbox[["ymin"]] + inset_size / 2, map_bbox[["ymax"]] - inset_size / 2))
+
+inset_centre <- xyFromCell(fixes_in_window, which.max(values(fixes_in_window)))[1, ]
+# or set the centre by hand (EPSG:3112 coordinates), e.g.
+# inset_centre <- c(x = -150000, y = -1423000)
+
+inset_bbox <- st_bbox(c(xmin = inset_centre[["x"]] - inset_size / 2,
+                        xmax = inset_centre[["x"]] + inset_size / 2,
+                        ymin = inset_centre[["y"]] - inset_size / 2,
+                        ymax = inset_centre[["y"]] + inset_size / 2),
+                      crs = st_crs(3112))
+inset_bbox
+
+# fixes within the zoomed area
+gps_inset <- gps %>%
+  filter(between(x1_, inset_bbox[["xmin"]], inset_bbox[["xmax"]]),
+         between(y1_, inset_bbox[["ymin"]], inset_bbox[["ymax"]]))
+
+# number of fixes of each pig in the zoomed area (pigs are shown by number, not name)
+gps_inset %>%
+  count(pig_id, season) %>%
+  pivot_wider(names_from = season, values_from = n, values_fill = 0) %>%
+  arrange(pig_id) %>%
+  mutate(pig = paste0("Pig ", pig_id), .before = 1) %>%
+  select(-pig_id)
+
+```
+
+Higher resolution imagery for the zoomed maps, saved in the same way (the filename includes the centre of the zoomed area).
+
+```{r}
+#| label: inset-imagery
+
+sat_inset_zoom <- 16
+sat_inset_file <- paste0(outputs_dir, "esri_world_imagery_z", sat_inset_zoom, "_",
+                         round(inset_centre[["x"]]), "_", round(inset_centre[["y"]]), ".tif")
+
+if (file.exists(sat_inset_file)) {
+  sat_inset <- rast(sat_inset_file)
+} else {
+  sat_inset <- get_tiles(st_as_sfc(inset_bbox), provider = "Esri.WorldImagery",
+                         zoom = sat_inset_zoom, crop = TRUE)
+  writeRaster(sat_inset, sat_inset_file, datatype = "INT1U", overwrite = TRUE)
+}
+
+```
+
+### Whole year, with the zoomed area
+
+The zoomed map can be used on its own as an inset (`space_use_overall_zoom.png`), or next to the full map with the zoomed area outlined (`space_use_overall_with_zoom.png`).
+
+```{r}
+#| label: map-use-zoom
+#| fig-width: 7.1
+#| fig-height: 3.6
+
+p_use_zoom <- ggplot() +
+  geom_spatraster_rgb(data = sat_inset, maxcell = 5e6) +
+  geom_raster(data = use_df %>%
+                filter(period == "overall",
+                       between(x, inset_bbox[["xmin"]] - 40, inset_bbox[["xmax"]] + 40),
+                       between(y, inset_bbox[["ymin"]] - 40, inset_bbox[["ymax"]] + 40)),
+              aes(x = x, y = y, fill = use, alpha = alpha)) +
+  # observed GPS fixes (comment out this line to hide them)
+  geom_point(data = gps_inset, aes(x = x1_, y = y1_), colour = gps_colour,
+             shape = 16, size = 0.3, stroke = 0, alpha = 0.3) +
+  scale_fill_viridis_c("Simulated space use (proportion of locations per cell)",
+                       option = surface_palette, transform = "log10",
+                       limits = use_limits, oob = scales::squish,
+                       labels = scales::label_log()) +
+  scale_alpha_identity() +
+  map_scale_bar(width_hint = 0.3) +
+  coord_sf(crs = 3112, expand = FALSE,
+           xlim = inset_bbox[c("xmin", "xmax")], ylim = inset_bbox[c("ymin", "ymax")]) +
+  map_theme
+
+ggsave(paste0(outputs_dir, "space_use_overall_zoom.png"),
+       p_use_zoom + theme(legend.position = "none"),
+       width = 80, height = 80, units = "mm", dpi = figure_dpi, bg = "white")
+
+# the full map with the zoomed area outlined, and the zoomed map beside it
+p_use_main_outlined <- p_use_overall +
+  annotate("rect", xmin = inset_bbox[["xmin"]], xmax = inset_bbox[["xmax"]],
+           ymin = inset_bbox[["ymin"]], ymax = inset_bbox[["ymax"]],
+           fill = NA, colour = "white", linewidth = 0.5) +
+  annotate("text", x = inset_bbox[["xmin"]], y = inset_bbox[["ymax"]], label = "B",
+           hjust = 0, vjust = -0.4, colour = "white", fontface = "bold", size = 3.5) +
+  labs(caption = NULL)
+
+p_use_with_zoom <- (p_use_main_outlined | p_use_zoom) +
+  plot_layout(guides = "collect", widths = c(1, map_aspect)) +
+  plot_annotation(tag_levels = "A", caption = sat_credit) &
+  theme(legend.position = "bottom",
+        legend.key.width = unit(16, "mm"),
+        legend.key.height = unit(3, "mm"),
+        plot.caption = element_text(size = 5.5, colour = "grey30"))
+
+p_use_with_zoom
+
+# both maps have the same height, which is the width of the full map x map_aspect
+ggsave(paste0(outputs_dir, "space_use_overall_with_zoom.png"), p_use_with_zoom,
+       width = figure_width, height = figure_width / (1 + map_aspect) * map_aspect + 28,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+### Wet and dry seasons, zoomed
+
+```{r}
+#| label: map-use-zoom-seasons
+#| fig-width: 7.1
+#| fig-height: 4.4
+
+# one season's zoomed map
+season_zoom_map <- function(season_name) {
+  ggplot() +
+    geom_spatraster_rgb(data = sat_inset, maxcell = 5e6) +
+    geom_raster(data = use_df %>%
+                  filter(period == season_name,
+                         between(x, inset_bbox[["xmin"]] - 40, inset_bbox[["xmax"]] + 40),
+                         between(y, inset_bbox[["ymin"]] - 40, inset_bbox[["ymax"]] + 40)),
+                aes(x = x, y = y, fill = use, alpha = alpha)) +
+    # observed GPS fixes from the same season (comment out this line to hide them)
+    geom_point(data = gps_inset %>% filter(season == season_name),
+               aes(x = x1_, y = y1_), colour = gps_colour,
+               shape = 16, size = 0.3, stroke = 0, alpha = 0.3) +
+    scale_fill_viridis_c("Simulated space use (proportion of locations per cell)",
+                         option = surface_palette, transform = "log10",
+                         limits = use_limits, oob = scales::squish,
+                         labels = scales::label_log()) +
+    scale_alpha_identity() +
+    coord_sf(crs = 3112, expand = FALSE,
+             xlim = inset_bbox[c("xmin", "xmax")], ylim = inset_bbox[c("ymin", "ymax")]) +
+    labs(title = period_labels[[season_name]]) +
+    map_theme
+}
+
+p_use_zoom_seasons <- (season_zoom_map("wet") + map_scale_bar(width_hint = 0.3) |
+                         season_zoom_map("dry")) +
+  plot_layout(guides = "collect") +
+  plot_annotation(tag_levels = "A", caption = sat_credit) &
+  theme(legend.position = "bottom",
+        legend.key.width = unit(16, "mm"),
+        legend.key.height = unit(3, "mm"),
+        plot.caption = element_text(size = 5.5, colour = "grey30"))
+
+p_use_zoom_seasons
+
+ggsave(paste0(outputs_dir, "space_use_wet_dry_zoom.png"), p_use_zoom_seasons,
+       width = figure_width, height = figure_width / 2 + 30,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+# Wet minus dry season space use
+
+Where are the simulated pigs more in the wet season than in the dry, and the reverse? For each cell, with $p_{wet}$ and $p_{dry}$ the proportions of each season's simulated locations in the mapped area that fall in the cell, the difference is
+
+$$
+d = \frac{p_{wet} - p_{dry}}{p_{wet} + p_{dry}},
+$$
+
+which runs from -1 (only used in the dry season) through 0 (the same in both) to 1 (only used in the wet season). It is the ratio $r = p_{wet} / p_{dry}$ on a bounded scale, $d = (r - 1) / (r + 1)$, so $d = 1/3$ is twice as much use in the wet season, and $d = 0.6$ is four times as much.
+
+Cells that are rarely used in either season give noisy differences (a cell with 2 wet locations and none in the dry gets $d = 1$). Rather than dropping them, their opacity is set by the total use in the two seasons, so they fade into the imagery, from transparent at the 5th percentile of the occupied cells to fully opaque at the median. `diff_agg` sums the 40 m cells into coarser cells before the difference is calculated (e.g. 2 for 80 m), which also smooths the noise.
+
+```{r}
+#| label: wet-dry-difference
+
+diff_agg <- 1
+
+# within the mapped area, as for the space use maps
+seasonal_counts <- crop(heatmaps[[c("wet", "dry")]], map_ext)
+if (diff_agg > 1) {
+  seasonal_counts <- aggregate(seasonal_counts, fact = diff_agg, fun = "sum")
+}
+seasonal_prop <- seasonal_counts / global(seasonal_counts, "sum")$sum
+
+# NaN in the cells neither season used
+diff_rast <- c((seasonal_prop$wet - seasonal_prop$dry) / (seasonal_prop$wet + seasonal_prop$dry),
+               seasonal_prop$wet + seasonal_prop$dry)
+names(diff_rast) <- c("diff", "both")
+
+if (mask_water) {
+  water_diff <- resample(water, diff_rast, method = "average")
+  diff_rast <- mask(diff_rast, water_diff > 0.5, maskvalues = 1)
+}
+
+diff_df <- diff_rast %>%
+  as.data.frame(xy = TRUE, na.rm = TRUE) %>%
+  filter(both > 0)
+
+# opacity from the total use in both seasons (on the log scale)
+both_limits <- quantile(diff_df$both, c(0.05, 0.5))
+diff_df <- diff_df %>%
+  mutate(alpha = pmin(pmax((log10(both) - log10(both_limits[[1]])) /
+                             (log10(both_limits[[2]]) - log10(both_limits[[1]])), 0), 1))
+
+# share of the occupied cells used at least twice as much in one season, or similarly in both
+diff_df %>%
+  summarise(more_wet = mean(diff > 1/3), similar = mean(abs(diff) <= 1/3),
+            more_dry = mean(diff < -1/3))
+
+```
+
+```{r}
+#| label: map-wet-dry-difference
+#| fig-width: 7.1
+#| fig-height: 5.4
+
+# labels of the difference, from the ratio of wet to dry use
+diff_breaks <- c(-1, -0.6, -1/3, 0, 1/3, 0.6, 1)
+diff_labels <- c("Dry only", "4× more in dry", "2× more in dry", "Same in both",
+                 "2× more in wet", "4× more in wet", "Wet only")
+
+p_diff <- ggplot() +
+  geom_spatraster_rgb(data = sat, maxcell = 5e6) +
+  geom_raster(data = diff_df, aes(x = x, y = y, fill = diff, alpha = alpha)) +
+  
+  # # observed GPS fixes (comment out this line to hide them)
+  # geom_point(data = gps, aes(x = x1_, y = y1_), colour = gps_colour,
+  #            shape = 16, size = gps_size, stroke = 0, alpha = gps_alpha) +
+  
+  scale_fill_gradientn("Simulated space use,\nwet vs dry season",
+                       colours = diff_colours, limits = c(-1, 1),
+                       breaks = diff_breaks, labels = diff_labels) +
+  scale_alpha_identity() +
+  map_scale_bar() +
+  map_north_arrow() +
+  coord_sf(crs = 3112, expand = FALSE,
+           xlim = map_bbox[c("xmin", "xmax")], ylim = map_bbox[c("ymin", "ymax")]) +
+  labs(caption = sat_credit) +
+  map_theme +
+  # a colourbar is 5 times the key size long, so this is a 70 mm bar
+  theme(legend.position = "right",
+        legend.key.height = unit(14, "mm"),
+        legend.key.width = unit(4, "mm"))
+
+p_diff
+
+ggsave(paste0(outputs_dir, "space_use_wet_minus_dry.png"), p_diff,
+       width = figure_width, height = (figure_width - 40) * map_aspect + 12,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+### Zoomed
+
+The fixes are coloured by season here, to compare with the difference.
+
+```{r}
+#| label: map-wet-dry-difference-zoom
+#| fig-width: 5
+#| fig-height: 3.9
+
+p_diff_zoom <- ggplot() +
+  geom_spatraster_rgb(data = sat_inset, maxcell = 5e6) +
+  geom_raster(data = diff_df %>%
+                filter(between(x, inset_bbox[["xmin"]] - 80, inset_bbox[["xmax"]] + 80),
+                       between(y, inset_bbox[["ymin"]] - 80, inset_bbox[["ymax"]] + 80)),
+              aes(x = x, y = y, fill = diff, alpha = alpha)) +
+  # observed GPS fixes, coloured by season, with a dark halo so the dry-season
+  # fixes show over the orange cells (comment out these two lines to hide them)
+  geom_point(data = gps_inset, aes(x = x1_, y = y1_), colour = "black",
+             shape = 16, size = 0.7, stroke = 0, alpha = 0.25) +
+  geom_point(data = gps_inset, aes(x = x1_, y = y1_, colour = season),
+             shape = 16, size = 0.3, stroke = 0, alpha = 0.5) +
+  scale_fill_gradientn("Simulated space use,\nwet vs dry season",
+                       colours = diff_colours, limits = c(-1, 1),
+                       breaks = diff_breaks, labels = diff_labels) +
+  scale_colour_manual("Observed fixes", values = season_colours, labels = season_labels,
+                      guide = guide_legend(override.aes = list(size = 2, alpha = 1))) +
+  scale_alpha_identity() +
+  map_scale_bar(width_hint = 0.3) +
+  coord_sf(crs = 3112, expand = FALSE,
+           xlim = inset_bbox[c("xmin", "xmax")], ylim = inset_bbox[c("ymin", "ymax")]) +
+  # the credit is wrapped, as it is wider than this map
+  labs(caption = str_wrap(sat_credit, 90)) +
+  map_theme +
+  theme(legend.position = "right",
+        legend.key.height = unit(6, "mm"),
+        legend.key.width = unit(4, "mm"))
+
+p_diff_zoom
+
+ggsave(paste0(outputs_dir, "space_use_wet_minus_dry_zoom.png"), p_diff_zoom,
+       width = 130, height = 100, units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+# Landscape connectivity (betweenness)
+
+The betweenness of a cell is the number of shortest paths through the movement network that pass through it, so cells with high betweenness are the ones that movement across the landscape is funnelled through [@Bastille-Rousseau2018-fi; @Hofmann2023-ii]. It is not the same as space use: a large area the pigs use a lot can have little betweenness, while a narrow crossing between two areas can have a lot.
+
+The prediction notebook saved betweenness without normalising it, as an estimate of the number of shortest paths between all ordered pairs of cells (from 1,000 randomly chosen source cells). Here it is divided by the number of ordered pairs of other cells, $(n - 1)(n - 2)$, so it is the proportion of the shortest paths between all pairs of cells that pass through the cell. All three networks have the same cells, so the surfaces are on the same scale. As in the prediction notebook, they are shown on a square-root scale, as a few corridors hold far more shortest paths than anywhere else.
+
+```{r}
+#| label: import-betweenness
+
+betweenness <- rast(paste0(model_dir, betweenness_files))
+names(betweenness) <- names(betweenness_files)
+betweenness
+
+# proportion of the shortest paths between all ordered pairs of cells
+n_cells <- ncell(betweenness)
+betweenness <- betweenness / ((n_cells - 1) * (n_cells - 2))
+global(betweenness, c("min", "mean", "max"), na.rm = TRUE)
+
+betweenness_map <- betweenness
+if (mask_water) {
+  water_100 <- resample(water, betweenness_map, method = "average")
+  betweenness_map <- mask(betweenness_map, water_100 > 0.5, maskvalues = 1)
+}
+
+# NA cells are those no simulated pig entered, and the 2-cell border
+bet_df <- betweenness_map %>%
+  crop(map_ext) %>%
+  as.data.frame(xy = TRUE, na.rm = FALSE) %>%
+  pivot_longer(-c(x, y), names_to = "period", values_to = "betweenness") %>%
+  filter(!is.na(betweenness))
+
+# the same colour scale for all three surfaces
+bet_limits <- c(0, quantile(bet_df$betweenness, 0.999)[[1]])
+bet_limits
+
+# opacity, on the square-root scale, from transparent at 0 to fully opaque at a
+# quarter of the top of the colour scale, so the corridors stand out and the
+# cells on few shortest paths fade into the imagery
+bet_df <- bet_df %>%
+  mutate(alpha = pmin(sqrt(betweenness) / sqrt(bet_limits[[2]] / 4), 1))
+
+```
+
+## Whole year
+
+```{r}
+#| label: map-betweenness-overall
+#| fig-width: 7.1
+#| fig-height: 6.4
+
+p_bet_overall <- ggplot() +
+  geom_spatraster_rgb(data = sat, maxcell = 5e6) +
+  geom_raster(data = bet_df %>% filter(period == "overall"),
+              aes(x = x, y = y, fill = betweenness, alpha = alpha)) +
+  # observed GPS fixes (comment out this line to hide them)
+  geom_point(data = gps, aes(x = x1_, y = y1_), colour = gps_colour,
+             shape = 16, size = gps_size, stroke = 0, alpha = gps_alpha) +
+  scale_fill_viridis_c("Betweenness (proportion of shortest paths through the cell)",
+                       option = surface_palette, transform = "sqrt",
+                       limits = bet_limits, oob = scales::squish,
+                       labels = scales::label_percent()) +
+  scale_alpha_identity() +
+  map_scale_bar() +
+  map_north_arrow() +
+  coord_sf(crs = 3112, expand = FALSE,
+           xlim = map_bbox[c("xmin", "xmax")], ylim = map_bbox[c("ymin", "ymax")]) +
+  labs(caption = sat_credit) +
+  map_theme +
+  theme(legend.position = "bottom",
+        legend.key.width = unit(16, "mm"),
+        legend.key.height = unit(3, "mm"))
+
+p_bet_overall
+
+ggsave(paste0(outputs_dir, "betweenness_overall.png"), p_bet_overall,
+       width = figure_width, height = figure_width * map_aspect + 25,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+## Wet and dry seasons
+
+```{r}
+#| label: map-betweenness-seasons
+#| fig-width: 7.1
+#| fig-height: 3.8
+
+# one season's map
+season_bet_map <- function(season_name) {
+  ggplot() +
+    geom_spatraster_rgb(data = sat, maxcell = 5e6) +
+    geom_raster(data = bet_df %>% filter(period == season_name),
+                aes(x = x, y = y, fill = betweenness, alpha = alpha)) +
+    # observed GPS fixes from the same season (comment out this line to hide them)
+    geom_point(data = gps %>% filter(season == season_name),
+               aes(x = x1_, y = y1_), colour = gps_colour,
+               shape = 16, size = gps_size, stroke = 0, alpha = gps_alpha) +
+    scale_fill_viridis_c("Betweenness (proportion of shortest paths through the cell)",
+                         option = surface_palette, transform = "sqrt",
+                         limits = bet_limits, oob = scales::squish,
+                         labels = scales::label_percent()) +
+    scale_alpha_identity() +
+    coord_sf(crs = 3112, expand = FALSE,
+             xlim = map_bbox[c("xmin", "xmax")], ylim = map_bbox[c("ymin", "ymax")]) +
+    labs(title = period_labels[[season_name]]) +
+    map_theme
+}
+
+p_bet_seasons <- (season_bet_map("wet") + map_scale_bar(width_hint = 0.3) |
+                    season_bet_map("dry") + map_north_arrow()) +
+  plot_layout(guides = "collect") +
+  plot_annotation(tag_levels = "A", caption = sat_credit) &
+  theme(legend.position = "bottom",
+        legend.key.width = unit(16, "mm"),
+        legend.key.height = unit(3, "mm"),
+        plot.caption = element_text(size = 5.5, colour = "grey30"))
+
+p_bet_seasons
+
+ggsave(paste0(outputs_dir, "betweenness_wet_dry.png"), p_bet_seasons,
+       width = figure_width, height = (figure_width / 2) * map_aspect + 30,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+# Continuous Boyce index
+
+The continuous Boyce index [@Boyce2002-xr; @Hirzel2006-hu] asks whether the observed fixes fall in cells with high predicted use more often than those cells' share of the landscape. A moving window slides along the range of the predicted values, and within each window the ratio of the proportion of fixes to the proportion of cells (the predicted-to-expected, or P/E, ratio) is calculated. For a good model the P/E ratio rises steadily from below 1 (used less than expected) to above 1 (used more than expected), and the index is the Spearman correlation between the P/E ratios and the predicted values of the windows, from -1 to 1 (0 is no better than random). It is calculated with `ecospat.boyce()` (default window width of a tenth of the range, 100 windows).
+
+- **Predicted values.** The number of simulated locations in each 40 m cell, on the log scale (`log1p()`, so unvisited cells are 0). The index depends only on the ranks of the P/E ratios, but the moving window is spaced evenly along the predicted values, so the log scale spreads the windows across the skewed counts rather than leaving most of them in the few cells with the most use.
+- **Background (availability).** The index depends on the area the predictions are compared across: the more unused area it includes, the easier a high index is. Two backgrounds are compared: the area the collared pigs could reasonably reach, the minimum convex polygon of all the fixes with a 1 km buffer (`accessible`), and the mapped area (the bounding box of the fixes with a 2.25 km buffer, `mapped`). The whole prediction landscape is only a little larger than the mapped area, so it is not used as a third background.
+- **Seasons.** Each seasonal surface is evaluated against the fixes from its own season, and, as a check that the seasonal surfaces differ in a way that matches the data, against the fixes from the other season. If the seasonal predictions capture the seasonal changes in space use, the matched seasons should have the higher indices.
+- **Caveat.** These fixes were used to fit the model (the validation set was a random subset of steps of the same pigs), so this measures how well the simulated space use reproduces the observed space use, not how well it predicts new pigs or places. An independent test would need pigs (or areas) left out of training.
+
+```{r}
+#| label: boyce-inputs
+
+# background: the mapped area, or the MCP of the fixes with a buffer (m)
+bg_buffer <- 1000
+accessible <- gps_sf %>%
+  st_union() %>%
+  st_convex_hull() %>%
+  st_buffer(dist = bg_buffer)
+
+# number of simulated locations per cell, on the log scale (unvisited cells are 0)
+boyce_surfaces <- log1p(heatmaps)
+
+accessible_cells <- rasterize(vect(accessible), boyce_surfaces, touches = TRUE)
+
+background_values <- list(
+  mapped = as.data.frame(crop(boyce_surfaces, map_ext), na.rm = FALSE),
+  accessible = as.data.frame(mask(boyce_surfaces, accessible_cells), na.rm = TRUE))
+
+map_int(background_values, nrow)
+
+# predicted values at the observed fixes
+obs_values <- terra::extract(boyce_surfaces, as.matrix(gps[, c("x1_", "y1_")])) %>%
+  as_tibble() %>%
+  bind_cols(gps %>% select(name, pig_id, season))
+
+```
+
+```{r}
+#| label: boyce-index
+
+# the surface, the fixes it is compared with, and the background
+boyce_design <- tribble(
+  ~surface,  ~fixes,
+  "overall", "all",
+  "wet",     "wet",
+  "dry",     "dry",
+  "wet",     "dry",
+  "dry",     "wet") %>%
+  crossing(background = c("mapped", "accessible"))
+
+boyce_results <- list()
+boyce_curves <- list()
+
+for (i in seq_len(nrow(boyce_design))) {
+
+  design <- boyce_design[i, ]
+
+  fit <- background_values[[design$background]][[design$surface]]
+  obs <- obs_values %>%
+    filter(design$fixes == "all" | season == design$fixes) %>%
+    pull(design$surface)
+
+  cbi <- ecospat.boyce(fit = fit, obs = obs, PEplot = FALSE)
+
+  boyce_results[[i]] <- design %>% mutate(n_fixes = length(obs), cbi = cbi$cor)
+  boyce_curves[[i]] <- tibble(surface = design$surface, fixes = design$fixes,
+                              background = design$background,
+                              predicted = cbi$HS, pe_ratio = cbi$F.ratio)
+}
+
+boyce_results <- bind_rows(boyce_results) %>%
+  mutate(comparison = if_else(surface == fixes | fixes == "all", "matched", "other season"))
+boyce_curves <- bind_rows(boyce_curves)
+
+boyce_results %>%
+  select(surface, fixes, comparison, background, n_fixes, cbi) %>%
+  pivot_wider(names_from = background, values_from = cbi, names_prefix = "cbi_") %>%
+  arrange(comparison, surface)
+
+write_csv(boyce_results, paste0(outputs_dir, "boyce_index.csv"))
+
+# look up one index, for the text below
+cbi_of <- function(surface, fixes, background = "accessible") {
+  boyce_results$cbi[boyce_results$surface == surface & boyce_results$fixes == fixes &
+                      boyce_results$background == background]
+}
+
+```
+
+### Predicted-to-expected curves
+
+```{r}
+#| label: boyce-curves
+#| fig-width: 7.1
+#| fig-height: 3.6
+
+# colour = the surface, line type = whether the fixes are from the same period
+p_boyce <- boyce_curves %>%
+  mutate(fixes = factor(if_else(fixes == "all" | fixes == surface, "Same period", "Other season"),
+                        levels = c("Same period", "Other season")),
+         surface = factor(surface, levels = c("overall", "wet", "dry"),
+                          labels = c("Whole year", "Wet season", "Dry season")),
+         background = factor(background, levels = c("accessible", "mapped"),
+                             labels = c("Accessible area (MCP + 1 km)",
+                                        "Mapped area (GPS + 2.25 km)"))) %>%
+  ggplot(aes(x = predicted, y = pe_ratio, colour = surface, linetype = fixes)) +
+  geom_hline(yintercept = 1, linetype = "dashed", colour = "grey50") +
+  geom_line(linewidth = 0.6) +
+  scale_colour_manual("Simulated surface",
+                      values = c("Whole year" = "black",
+                                 "Wet season" = unname(season_colours["wet"]),
+                                 "Dry season" = unname(season_colours["dry"]))) +
+  scale_linetype_manual("GPS fixes",
+                        values = c("Same period" = "solid", "Other season" = "dotted")) +
+  facet_wrap(~ background) +
+  scale_x_continuous("Predicted use, log(1 + simulated locations per cell)") +
+  scale_y_continuous("Predicted-to-expected ratio") +
+  theme_bw(base_size = 9) +
+  # the two legends stacked, so they fit the width
+  theme(legend.position = "bottom", legend.box = "vertical",
+        panel.grid.minor = element_blank(), legend.key.width = unit(10, "mm"))
+
+p_boyce
+
+ggsave(paste0(outputs_dir, "boyce_curves.png"), p_boyce,
+       width = figure_width, height = 100, units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+The curves fall back in the cells with the most simulated locations. For the dry season, the cells in the accessible area with more than 2,000 simulated locations:
+
+```{r}
+#| label: boyce-hotspots
+
+hot_threshold <- 2000
+
+# dry-season simulated locations per cell, within the accessible area
+dry_accessible <- values(mask(heatmaps$dry, accessible_cells), na.rm = TRUE)[, 1]
+
+tibble(cells = sum(dry_accessible > hot_threshold),
+       share_of_area = mean(dry_accessible > hot_threshold),
+       share_of_simulated_locations = sum(dry_accessible[dry_accessible > hot_threshold]) /
+         sum(dry_accessible),
+       # fixes from either season (obs_values is on the log1p scale)
+       gps_fixes = sum(obs_values$dry > log1p(hot_threshold), na.rm = TRUE))
+
+```
+
+Almost all of those cells (all but 6) are outside the collared pigs' home ranges. As a check, the same index with the background limited to the area the collared pigs actually used, the union of each pig's minimum convex polygon:
+
+```{r}
+#| label: boyce-pig-ranges
+
+# the union of each pig's minimum convex polygon
+pig_ranges <- gps_sf %>%
+  group_by(name) %>%
+  summarise() %>%
+  st_convex_hull() %>%
+  st_union()
+
+pig_range_values <- as.data.frame(
+  mask(boyce_surfaces, rasterize(vect(pig_ranges), boyce_surfaces, touches = TRUE)),
+  na.rm = TRUE)
+
+boyce_pig_ranges <- tibble(surface = c("overall", "wet", "dry")) %>%
+  mutate(cbi = map_dbl(surface, function(s) {
+    # each surface against the fixes from its own period
+    obs <- obs_values[[s]][s == "overall" | obs_values$season == s]
+    ecospat.boyce(fit = pig_range_values[[s]], obs = obs, PEplot = FALSE)$cor
+  }))
+
+boyce_pig_ranges
+
+```
+
+What the index shows for this run:
+
+- **Whole year.** Within the accessible area the whole-year surface has a Boyce index of `r cbi_of("overall", "all")` (`r cbi_of("overall", "all", "mapped")` over the mapped area). The two backgrounds give similar indices for every surface, so the result does not depend much on how the available area is drawn. The whole-year index is lower than either season's, because of the cells with the highest predicted use (next point).
+- **The highest predicted use.** For the whole-year and dry-season surfaces, the P/E ratio rises to between 10 and 20, then falls back to about 0 in the cells with the very highest predicted use: above about 8 on the x-axis for the whole year (more than ~3,000 simulated locations in a 40 m cell), and above about 7.7 for the dry season (~2,200). The wet-season ratio also falls from its peak, but stays well above 1.
+  - **What these cells are.** A few dozen small patches, mostly 40–200 m across: low-lying strips of green vegetation on the floodplain (mostly mapped as floodplain sedgeland), and a few along tidal creek banks. They are among the most attractive cells in the model's dry-season habitat selection surface (the top 0.1% at midday on day 200). Simulated pigs do not get stuck in them: almost every trajectory visits some of them, usually for an hour or two at a time, and a pig that lives near one comes back to it on many days, mostly from July to September.
+  - **Why they have no fixes.** None of the GPS fixes fall in them (printed above), but they are several kilometres from the nearest dry-season fix (a median of 3.7 km), outside the collared pigs' home ranges. Within those home ranges, the model's top cells are where the collared pigs concentrate: limited to the pigs' own ranges, the index is `r with(boyce_pig_ranges, cbi[surface == "overall"])` for the whole year and `r with(boyce_pig_ranges, cbi[surface == "dry"])` for the dry season, and the P/E ratio stays well above 1 in the top windows. So the fall reflects where the collared pigs lived, not a poor ranking of cells. The simulated pigs are not tied to a home range, so they find, and return to, the most attractive patches anywhere in the landscape.
+  - Whether wild pigs use these patches cannot be tested with the collar data. The aerial survey and culling records could test it (option 5 in the connectivity section). The Spearman correlation is still fairly high over the accessible area, as only a few windows are past the peak, so the curves are worth reporting alongside the index.
+- **Seasons.** The wet-season surface fits the wet-season fixes (`r cbi_of("wet", "wet")`) much better than the dry-season surface does (`r cbi_of("dry", "wet")`). But the dry-season fixes are also fitted better by the wet-season surface (`r cbi_of("wet", "dry")`) than by the dry-season surface (`r cbi_of("dry", "dry")`), so the dry-season surface is the weaker one. Part of the reason is the dry-season hotspots above: the dry-season surface's P/E ratio collapses in its most-used cells, where the wet-season surface's stays well above 1. Within the collared pigs' own ranges the dry-season surface fits its fixes (`r with(boyce_pig_ranges, cbi[surface == "dry"])`) at least as well as the wet-season surface fits its own (`r with(boyce_pig_ranges, cbi[surface == "wet"])`).
+
+### Each pig
+
+The whole-year surface against each pig's fixes, within the accessible area, which shows how much the fit varies between pigs.
+
+```{r}
+#| label: boyce-pigs
+#| fig-width: 5
+#| fig-height: 4
+
+boyce_pigs <- obs_values %>%
+  group_by(name, pig_id) %>%
+  summarise(n_fixes = n(),
+            cbi = ecospat.boyce(fit = background_values$accessible$overall,
+                                obs = overall, PEplot = FALSE)$cor,
+            .groups = "drop") %>%
+  arrange(pig_id) %>%
+  # pigs are shown by number, not name
+  mutate(pig = factor(paste0("Pig ", pig_id), levels = paste0("Pig ", sort(pig_id))))
+
+boyce_pigs %>% select(pig, n_fixes, cbi)
+
+write_csv(boyce_pigs %>% select(pig, pig_id, n_fixes, cbi),
+          paste0(outputs_dir, "boyce_index_by_pig.csv"))
+
+p_boyce_pigs <- ggplot(boyce_pigs, aes(x = cbi, y = fct_rev(pig))) +
+  geom_vline(xintercept = boyce_results %>%
+               filter(surface == "overall", background == "accessible") %>%
+               pull(cbi),
+             linetype = "dashed", colour = "grey50") +
+  geom_point(size = 2) +
+  scale_x_continuous("Continuous Boyce index (whole-year surface, accessible area)",
+                     limits = c(min(0, boyce_pigs$cbi), 1)) +
+  labs(y = NULL) +
+  theme_bw(base_size = 9) +
+  theme(panel.grid.minor = element_blank())
+
+p_boyce_pigs
+
+ggsave(paste0(outputs_dir, "boyce_index_by_pig.png"), p_boyce_pigs,
+       width = 110, height = 100, units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+# Validating landscape connectivity: options
+
+Not yet decided. These are the ways connectivity predictions have been validated in the literature, and how each could be applied here. Validation is still uncommon: of 181 circuit-theory studies, 18% validated their outputs and 7% used fully independent data (Riordan-Short et al. 2023). Most validations compare the connectivity values at independent locations with those at reference (random) locations.
+
+1. **Observed paths against null paths.** Extract betweenness along each observed movement path (e.g. each pig's daily path, or its travelling bouts) and compare it with paths of the same shape that are randomly rotated and shifted within the accessible area, or with a null surface (e.g. betweenness from uniform movement). Statistics include the rank of the observed path's mean betweenness among 99 random paths, the proportion of fixes in the top 5–10% of cells (the "corridors"), and a mixed model of percentile values with fixes nested in pigs [@McClure2016-nj; @Zeller2018-iy]. @Hofmann2023-ii fitted a path selection function (each observed path against 50 random paths) to validate their simulated heatmap, but they did not validate the betweenness map. This uses only the data we already have.
+2. **Step selection on betweenness, for travelling steps.** Add betweenness as a covariate in a step selection function (used vs available steps) fitted to the observed steps, and test for a positive coefficient (as Poor et al. 2024 did with current flow for black bears), or calculate a Boyce index for betweenness at the observed fixes. Connectivity describes movement *through* the landscape rather than where pigs rest or forage, so the test is sharper if it is restricted to travelling steps (e.g. long, directed steps, or an HMM travelling state). Resistance surfaces fitted to directed movement predict dispersal better than those fitted to all movement [@Abrahms2017-rz; Elliot et al. 2014].
+3. **The network from the observed tracks against the simulated network.** Build the same 100 m network from the observed GPS tracks (per season) as from the simulations [@Bastille-Rousseau2018-fi], and compare betweenness cell by cell within the accessible area (Spearman correlation, and the overlap of the top 10% of cells, as in @Unnithan-Kumar2022-se). We found no published example of this, so it would be a new test, but the observed network is sparse (19 pigs) and covers only part of the landscape.
+4. **Held-out pigs.** The model was fitted to a random subset of steps from all 19 pigs, so options 1–3 test the fit to the training data. Refitting the model without some pigs (or a block of time), simulating, and testing the held-out pigs with option 1 or 2 makes the test independent [@Roberts2017-ax]. This is the strongest option and the most work (training, simulation and betweenness for each fold).
+5. **Independent data.** Compare the betweenness at the aerial survey sightings (2001–2024) and the culling locations with random locations, or check the simulated re-colonisation of Spooky Swamp against when and from where pigs returned after the removal, as @Glass2024-lk did by hindcasting cougar re-colonisations, and as wild boar connectivity has been checked against African swine fever cases (Goicolea et al. 2024). Survey and shooting effort is uneven, so it has to be modelled or matched in the reference locations [@Laliberte2020-iz; @LaPoint2013-xb].
+6. **Pattern-oriented checks of the simulated movement.** Connectivity is only as good as the simulated movement it comes from, so compare simulated and observed trajectories on patterns the model was not fitted to: displacement over days to weeks, straightness, and how often pigs cross the river channels. Use Monte Carlo rank tests (Grimm et al. 2005).
+7. **Genetics** (isolation by resistance, McRae 2006; Coulon et al. 2015). This is the usual validation for population connectivity, but there are no genetic data for these pigs. Ryan et al. (2023) is the closest feral pig landscape genetics study, in north Queensland.
+
+The simulations behind these surfaces were re-run on 17 December 2026 to fix two problems with the first run, which the connectivity surfaces were sensitive to:
+
+- **Edge trapping.** A quarter of the simulated locations piled up at the edge of the landscape (see the space use section). The simulation now mirrors the landscape past its edge.
+- **A jump in the dry-season window.** The run starts in October, so the dry season falls in two stretches: the last weeks of 2025's dry season, and 2026's dry season. The dry-season betweenness took steps 1,000 to 3,499 across both, so every trajectory jumped from 31 October 2025 to 1 May 2026, and that jump was drawn as a straight line of cell-to-cell moves. The betweenness now uses each season's longest unbroken stretch, and the notebook stops if a window still has a jump.
+
+It would also be worth checking that the corridors are stable across the number of steps and the number of pivot cells. The surfaces for 1,000 and 5,000 steps in the run directory are from the first run, so they would need to be remade.
+
+References not in the bibliography:
+
+- Coulon et al. (2015) *Ecology* 96:2203–2213, [10.1890/14-1690.1](https://doi.org/10.1890/14-1690.1)
+- Elliot et al. (2014) *Journal of Applied Ecology* 51:1169–1178, [10.1111/1365-2664.12282](https://doi.org/10.1111/1365-2664.12282)
+- Goicolea et al. (2024) *Scientific Reports* 14:3414, [10.1038/s41598-024-53869-5](https://doi.org/10.1038/s41598-024-53869-5)
+- Grimm et al. (2005) *Science* 310:987–991, [10.1126/science.1116681](https://doi.org/10.1126/science.1116681)
+- McRae (2006) *Evolution* 60:1551–1561, [10.1111/j.0014-3820.2006.tb00500.x](https://doi.org/10.1111/j.0014-3820.2006.tb00500.x)
+- Poor et al. (2024) *Landscape Ecology* 39:177, [10.1007/s10980-024-01971-4](https://doi.org/10.1007/s10980-024-01971-4)
+- Riordan-Short, Pither & Pither (2023) *Ecography* e06766, [10.1111/ecog.06766](https://doi.org/10.1111/ecog.06766)
+- Ryan, Prentis & Fuller (2023) *Ecology and Evolution* 13:e10575, [10.1002/ece3.10575](https://doi.org/10.1002/ece3.10575)
+
+# References
