@@ -37,6 +37,8 @@ library(tidyverse)
 packages <- c("terra", "sf",
               # satellite basemaps and map furniture
               "maptiles", "tidyterra", "ggspatial", "patchwork",
+              # text with coloured line keys in the Boyce index plots
+              "ggtext",
               # continuous Boyce index
               "ecospat")
 walk(packages, require, character.only = T)
@@ -84,14 +86,14 @@ figure_width <- 180
 
 ## Colours
 
-The season colours are the same as in the other scripts. The space use and betweenness surfaces use the viridis `plasma` palette (dark purple through magenta to yellow), and the wet minus dry difference uses a purple (wet) to orange (dry) diverging palette (ColorBrewer PuOr).
+The season colours are the same as in the other scripts. The space use and betweenness surfaces use the viridis `plasma` palette (dark purple through magenta to yellow), and the wet minus dry difference uses an orange (dry) to blue (wet) diverging palette built from the season colours, so it matches the Boyce index curves. The season colours are at the ends, with lighter shades of them towards the white middle. Where the observed fixes are drawn over the difference, they are purple (dry) and green (wet) instead of the season colours, which would disappear into the cells of their own season. Purple and green also stand out from the orange and blue cells in the colour-blind simulations, where purple turns blue and green turns yellow, the opposite of the cells beneath them (orange turns yellow and blue stays blue).
 
 ```{r}
 #| label: colours
 
 # seasons, matching the other scripts
 season_colours <- c(dry = "#FF973D", wet = "#5CB7FF")
-season_colours <- c(dry = "red", wet = "#00F5D4")
+# season_colours <- c(dry = "red", wet = "#00F5D4")
 season_labels  <- c(dry = "Dry season", wet = "Wet season")
 
 # panel titles
@@ -106,8 +108,24 @@ surface_palette <- "plasma"
 # values), so that areas the pigs rarely use fade into the satellite imagery
 alpha_min <- 0.25
 
-# wet minus dry difference: orange (used more in the dry) - white - purple (used more in the wet)
-diff_colours <- c("#E66101", "#FDB863", "#F7F7F7", "#B2ABD2", "#5E3C99")
+# wet minus dry difference: orange (used more in the dry) - white - blue (used more in the wet),
+# with the season colours at the ends and lighter shades of them in between (#FFC2A3 and #ABD3FF)
+diff_colours <- c(season_colours[["dry"]],
+                  colorspace::lighten(season_colours[["dry"]], 0.4, space = "HCL"),
+                  "#F7F7F7",
+                  colorspace::lighten(season_colours[["wet"]], 0.4, space = "HCL"),
+                  season_colours[["wet"]])
+# or darker, with the season colours in the middle of each side and darker shades at the ends
+# diff_colours <- c(colorspace::darken(season_colours[["dry"]], 0.3, space = "HCL"),
+#                   season_colours[["dry"]], "#F7F7F7", season_colours[["wet"]],
+#                   colorspace::darken(season_colours[["wet"]], 0.3, space = "HCL"))
+# or purple (dry) - white - green (wet), ColorBrewer PRGn
+# diff_colours <- c("#7B3294", "#C2A5CF", "#F7F7F7", "#A6DBA0", "#008837")
+
+# observed fixes over the wet minus dry difference: purple (dry) and green (wet), as the
+# season colours would disappear into the orange and blue cells
+diff_fix_colours <- c(dry = "#B753CC", wet = "#50B74B")
+# darker: c(dry = "#9C27B0", wet = "#33A02C")
 
 # observed GPS fixes, in a colour that stands out from the plasma palette and the imagery
 gps_colour <- "#00F5D4"
@@ -678,7 +696,7 @@ ggsave(paste0(outputs_dir, "space_use_wet_minus_dry.png"), p_diff,
 
 ### Zoomed
 
-The fixes are coloured by season here, to compare with the difference.
+The fixes are coloured by season here, to compare with the difference: purple in the dry season and green in the wet, so they stand out from the orange and blue cells.
 
 ```{r}
 #| label: map-wet-dry-difference-zoom
@@ -691,8 +709,8 @@ p_diff_zoom <- ggplot() +
                 filter(between(x, inset_bbox[["xmin"]] - 80, inset_bbox[["xmax"]] + 80),
                        between(y, inset_bbox[["ymin"]] - 80, inset_bbox[["ymax"]] + 80)),
               aes(x = x, y = y, fill = diff, alpha = alpha)) +
-  # observed GPS fixes, coloured by season, with a dark halo so the dry-season
-  # fixes show over the orange cells (comment out these two lines to hide them)
+  # observed GPS fixes, coloured by season, with a dark halo so they show over the
+  # lighter cells (comment out these two lines to hide them)
   geom_point(data = gps_inset, aes(x = x1_, y = y1_), colour = "black",
              shape = 16, size = 0.7, stroke = 0, alpha = 0.25) +
   geom_point(data = gps_inset, aes(x = x1_, y = y1_, colour = season),
@@ -700,7 +718,7 @@ p_diff_zoom <- ggplot() +
   scale_fill_gradientn("Simulated space use,\nwet vs dry season",
                        colours = diff_colours, limits = c(-1, 1),
                        breaks = diff_breaks, labels = diff_labels) +
-  scale_colour_manual("Observed fixes", values = season_colours, labels = season_labels,
+  scale_colour_manual("Observed fixes", values = diff_fix_colours, labels = season_labels,
                       guide = guide_legend(override.aes = list(size = 2, alpha = 1))) +
   scale_alpha_identity() +
   map_scale_bar(width_hint = 0.3) +
@@ -717,131 +735,6 @@ p_diff_zoom
 
 ggsave(paste0(outputs_dir, "space_use_wet_minus_dry_zoom.png"), p_diff_zoom,
        width = 130, height = 100, units = "mm", dpi = figure_dpi, bg = "white")
-
-```
-
-# Landscape connectivity (betweenness)
-
-The betweenness of a cell is the number of shortest paths through the movement network that pass through it, so cells with high betweenness are the ones that movement across the landscape is funnelled through [@Bastille-Rousseau2018-fi; @Hofmann2023-ii]. It is not the same as space use: a large area the pigs use a lot can have little betweenness, while a narrow crossing between two areas can have a lot.
-
-The prediction notebook saved betweenness without normalising it, as an estimate of the number of shortest paths between all ordered pairs of cells (from 1,000 randomly chosen source cells). Here it is divided by the number of ordered pairs of other cells, $(n - 1)(n - 2)$, so it is the proportion of the shortest paths between all pairs of cells that pass through the cell. All three networks have the same cells, so the surfaces are on the same scale. As in the prediction notebook, they are shown on a square-root scale, as a few corridors hold far more shortest paths than anywhere else.
-
-```{r}
-#| label: import-betweenness
-
-betweenness <- rast(paste0(model_dir, betweenness_files))
-names(betweenness) <- names(betweenness_files)
-betweenness
-
-# proportion of the shortest paths between all ordered pairs of cells
-n_cells <- ncell(betweenness)
-betweenness <- betweenness / ((n_cells - 1) * (n_cells - 2))
-global(betweenness, c("min", "mean", "max"), na.rm = TRUE)
-
-betweenness_map <- betweenness
-if (mask_water) {
-  water_100 <- resample(water, betweenness_map, method = "average")
-  betweenness_map <- mask(betweenness_map, water_100 > 0.5, maskvalues = 1)
-}
-
-# NA cells are those no simulated pig entered, and the 2-cell border
-bet_df <- betweenness_map %>%
-  crop(map_ext) %>%
-  as.data.frame(xy = TRUE, na.rm = FALSE) %>%
-  pivot_longer(-c(x, y), names_to = "period", values_to = "betweenness") %>%
-  filter(!is.na(betweenness))
-
-# the same colour scale for all three surfaces
-bet_limits <- c(0, quantile(bet_df$betweenness, 0.999)[[1]])
-bet_limits
-
-# opacity, on the square-root scale, from transparent at 0 to fully opaque at a
-# quarter of the top of the colour scale, so the corridors stand out and the
-# cells on few shortest paths fade into the imagery
-bet_df <- bet_df %>%
-  mutate(alpha = pmin(sqrt(betweenness) / sqrt(bet_limits[[2]] / 4), 1))
-
-```
-
-## Whole year
-
-```{r}
-#| label: map-betweenness-overall
-#| fig-width: 7.1
-#| fig-height: 6.4
-
-p_bet_overall <- ggplot() +
-  geom_spatraster_rgb(data = sat, maxcell = 5e6) +
-  geom_raster(data = bet_df %>% filter(period == "overall"),
-              aes(x = x, y = y, fill = betweenness, alpha = alpha)) +
-  # observed GPS fixes (comment out this line to hide them)
-  geom_point(data = gps, aes(x = x1_, y = y1_), colour = gps_colour,
-             shape = 16, size = gps_size, stroke = 0, alpha = gps_alpha) +
-  scale_fill_viridis_c("Betweenness (proportion of shortest paths through the cell)",
-                       option = surface_palette, transform = "sqrt",
-                       limits = bet_limits, oob = scales::squish,
-                       labels = scales::label_percent()) +
-  scale_alpha_identity() +
-  map_scale_bar() +
-  map_north_arrow() +
-  coord_sf(crs = 3112, expand = FALSE,
-           xlim = map_bbox[c("xmin", "xmax")], ylim = map_bbox[c("ymin", "ymax")]) +
-  labs(caption = sat_credit) +
-  map_theme +
-  theme(legend.position = "bottom",
-        legend.key.width = unit(16, "mm"),
-        legend.key.height = unit(3, "mm"))
-
-p_bet_overall
-
-ggsave(paste0(outputs_dir, "betweenness_overall.png"), p_bet_overall,
-       width = figure_width, height = figure_width * map_aspect + 25,
-       units = "mm", dpi = figure_dpi, bg = "white")
-
-```
-
-## Wet and dry seasons
-
-```{r}
-#| label: map-betweenness-seasons
-#| fig-width: 7.1
-#| fig-height: 3.8
-
-# one season's map
-season_bet_map <- function(season_name) {
-  ggplot() +
-    geom_spatraster_rgb(data = sat, maxcell = 5e6) +
-    geom_raster(data = bet_df %>% filter(period == season_name),
-                aes(x = x, y = y, fill = betweenness, alpha = alpha)) +
-    # observed GPS fixes from the same season (comment out this line to hide them)
-    geom_point(data = gps %>% filter(season == season_name),
-               aes(x = x1_, y = y1_), colour = gps_colour,
-               shape = 16, size = gps_size, stroke = 0, alpha = gps_alpha) +
-    scale_fill_viridis_c("Betweenness (proportion of shortest paths through the cell)",
-                         option = surface_palette, transform = "sqrt",
-                         limits = bet_limits, oob = scales::squish,
-                         labels = scales::label_percent()) +
-    scale_alpha_identity() +
-    coord_sf(crs = 3112, expand = FALSE,
-             xlim = map_bbox[c("xmin", "xmax")], ylim = map_bbox[c("ymin", "ymax")]) +
-    labs(title = period_labels[[season_name]]) +
-    map_theme
-}
-
-p_bet_seasons <- (season_bet_map("wet") + map_scale_bar(width_hint = 0.3) |
-                    season_bet_map("dry") + map_north_arrow()) +
-  plot_layout(guides = "collect") +
-  plot_annotation(tag_levels = "A", caption = sat_credit) &
-  theme(legend.position = "bottom",
-        legend.key.width = unit(16, "mm"),
-        legend.key.height = unit(3, "mm"),
-        plot.caption = element_text(size = 5.5, colour = "grey30"))
-
-p_bet_seasons
-
-ggsave(paste0(outputs_dir, "betweenness_wet_dry.png"), p_bet_seasons,
-       width = figure_width, height = (figure_width / 2) * map_aspect + 30,
-       units = "mm", dpi = figure_dpi, bg = "white")
 
 ```
 
@@ -1000,16 +893,24 @@ boyce_surface_colours <- c("Whole year" = "black",
                            "Wet season" = unname(season_colours["wet"]),
                            "Dry season" = unname(season_colours["dry"]))
 
-# the index of each curve, one line each, in the top left of each panel
+# the index of each curve, one line each, in the top left of each panel: dark text after a short
+# line in the colour and line type of the curve (bold en dashes for solid, bold dots for dotted)
 boyce_labels <- boyce_results %>%
   mutate(row = match(paste(surface, fixes),
                      c("overall all", "wet wet", "dry dry", "wet dry", "dry wet")),
          label = c("Whole year", "Wet season", "Dry season",
                    "Wet surface, dry-season fixes", "Dry surface, wet-season fixes")[row],
-         # the leading spaces keep the text off the panel border
-         label = paste0("  ", label, ": CBI = ", sprintf("%.3f", cbi)),
-         surface = factor(boyce_surface_labels[surface], levels = boyce_surface_labels),
+         key = if_else(row <= 3, "<b>–––</b>", "<b>······</b>"),
+         key_colour = boyce_surface_colours[boyce_surface_labels[surface]],
+         label = paste0("<span style='color:", key_colour, "'>", key, "</span> ",
+                        label, ": CBI = ", sprintf("%.3f", cbi)),
          background = factor(boyce_background_labels[background], levels = boyce_background_labels))
+
+# the lines of each panel together
+boyce_panel_labels <- boyce_labels %>%
+  arrange(row) %>%
+  group_by(background) %>%
+  summarise(label = paste(label, collapse = "<br>"))
 
 # colour = the surface, line type = whether the fixes are from the same period
 p_boyce <- boyce_curves %>%
@@ -1020,10 +921,9 @@ p_boyce <- boyce_curves %>%
   ggplot(aes(x = predicted, y = pe_ratio, colour = surface, linetype = fixes)) +
   geom_hline(yintercept = 1, linetype = "dashed", colour = "grey50") +
   geom_line(linewidth = 0.6) +
-  # one line of text per curve, moved down by vjust
-  geom_text(data = boyce_labels,
-            aes(x = -Inf, y = Inf, label = label, colour = surface, vjust = 1.5 + 1.3 * (row - 1)),
-            inherit.aes = FALSE, hjust = 0, size = 2.3, show.legend = FALSE) +
+  geom_richtext(data = boyce_panel_labels, aes(x = -Inf, y = Inf, label = label),
+                inherit.aes = FALSE, hjust = 0, vjust = 1, size = 2.3, colour = "grey10",
+                fill = NA, label.colour = NA) +
   scale_colour_manual("Simulated surface", values = boyce_surface_colours) +
   scale_linetype_manual("GPS fixes",
                         values = c("Same period" = "solid", "Other season" = "dotted")) +
@@ -1049,6 +949,13 @@ The same, with each surface against the fixes from its own period only.
 #| fig-width: 7.1
 #| fig-height: 3.4
 
+# the lines of each panel, for the curves from the same period
+boyce_panel_labels_same_period <- boyce_labels %>%
+  filter(row <= 3) %>%
+  arrange(row) %>%
+  group_by(background) %>%
+  summarise(label = paste(label, collapse = "<br>"))
+
 p_boyce_same_period <- boyce_curves %>%
   filter(fixes == "all" | fixes == surface) %>%
   mutate(surface = factor(boyce_surface_labels[surface], levels = boyce_surface_labels),
@@ -1056,9 +963,9 @@ p_boyce_same_period <- boyce_curves %>%
   ggplot(aes(x = predicted, y = pe_ratio, colour = surface)) +
   geom_hline(yintercept = 1, linetype = "dashed", colour = "grey50") +
   geom_line(linewidth = 0.6) +
-  geom_text(data = boyce_labels %>% filter(row <= 3),
-            aes(x = -Inf, y = Inf, label = label, colour = surface, vjust = 1.5 + 1.3 * (row - 1)),
-            inherit.aes = FALSE, hjust = 0, size = 2.3, show.legend = FALSE) +
+  geom_richtext(data = boyce_panel_labels_same_period, aes(x = -Inf, y = Inf, label = label),
+                inherit.aes = FALSE, hjust = 0, vjust = 1, size = 2.3, colour = "grey10",
+                fill = NA, label.colour = NA) +
   scale_colour_manual("Simulated surface and GPS fixes from the same period",
                       values = boyce_surface_colours) +
   facet_wrap(~ background) +
@@ -1237,24 +1144,28 @@ pig_bands %>%
 pooled_curves <- boyce_curves %>%
   filter(background == "pig_ranges", fixes == "all" | fixes == surface)
 
-# the indices, written in the top left of each panel
+band_colours <- c(overall = "black", wet = unname(season_colours["wet"]),
+                  dry = unname(season_colours["dry"]))
+
+# the indices, written in the top left of each panel in dark text, each after a short line
+# like the one it describes (the median in the colour of the surface, and black dashes).
+# The middle line has an invisible key, so its text lines up with the others
 band_labels <- pig_cbi_summary %>%
   left_join(boyce_results %>%
               filter(background == "pig_ranges", fixes == "all" | fixes == surface) %>%
               select(surface, pooled_cbi = cbi),
             by = "surface") %>%
-  mutate(label = paste0("  Each pig: median CBI = ", sprintf("%.3f", median_cbi),
-                        " (middle 50%: ", format(round(lower_50, 2), nsmall = 2), "–",
-                        format(round(upper_50, 2), nsmall = 2), ")\n",
-                        "  All fixes together: CBI = ", sprintf("%.3f", pooled_cbi)))
+  mutate(label = paste0("<span style='color:", band_colours[surface], "'><b>–––</b></span>",
+                        " Each pig: median CBI = ", sprintf("%.3f", median_cbi), "<br>",
+                        "<span style='color:#00000000'><b>–––</b></span>",
+                        " middle 50% of pigs: ", format(round(lower_50, 2), nsmall = 2), "–",
+                        format(round(upper_50, 2), nsmall = 2), "<br>",
+                        "<b>- - -</b> All fixes together: CBI = ", sprintf("%.3f", pooled_cbi)))
 
 surface_labels <- c(overall = "Whole year", wet = "Wet season", dry = "Dry season")
 surface_labels <- paste0(surface_labels, " (", pig_cbi_summary$pigs[match(names(surface_labels), pig_cbi_summary$surface)],
                          " pigs)") %>%
   set_names(names(surface_labels))
-
-band_colours <- c(overall = "black", wet = unname(season_colours["wet"]),
-                  dry = unname(season_colours["dry"]))
 
 p_boyce_bands <- ggplot(mapping = aes(x = predicted)) +
   geom_hline(yintercept = 1, linetype = "dashed", colour = "grey50") +
@@ -1266,8 +1177,8 @@ p_boyce_bands <- ggplot(mapping = aes(x = predicted)) +
             aes(y = median, colour = surface, linetype = "Median of the pigs"), linewidth = 0.6) +
   geom_line(data = pooled_curves,
             aes(y = pe_ratio, linetype = "All fixes together"), colour = "black", linewidth = 0.3) +
-  geom_text(data = band_labels, aes(x = -Inf, y = Inf, label = label, colour = surface),
-            hjust = 0, vjust = 1.2, size = 2.1, lineheight = 0.95, show.legend = FALSE) +
+  geom_richtext(data = band_labels, aes(x = -Inf, y = Inf, label = label),
+                hjust = 0, vjust = 1, size = 2.1, colour = "grey10", fill = NA, label.colour = NA) +
   scale_fill_manual(values = band_colours, guide = "none") +
   scale_colour_manual(values = band_colours, guide = "none") +
   scale_alpha_manual(NULL, values = c("Middle 50% of pigs" = 0.45, "Middle 95% of pigs" = 0.2),
@@ -1280,7 +1191,7 @@ p_boyce_bands <- ggplot(mapping = aes(x = predicted)) +
   scale_y_continuous("Predicted-to-expected ratio", transform = scales::pseudo_log_trans(base = 10),
                      breaks = c(0, 1, 10, 100, 1000),
                      # room for the labels at the top
-                     expand = expansion(mult = c(0.02, 0.25))) +
+                     expand = expansion(mult = c(0.02, 0.4))) +
   theme_bw(base_size = 9) +
   theme(legend.position = "bottom", panel.grid.minor = element_blank(),
         legend.key.width = unit(10, "mm"))
@@ -1962,6 +1873,229 @@ What the survey and shooting records show:
 - **The highest predicted use.** As for the GPS fixes over the mapped area, the P/E ratio peaks at about 7.7 on the x-axis and falls to 0 above it: none of the pig records are in the dry-season hotspot cells (printed above). Those cells are so small that fewer than one record would be expected there at random, and only a few even if pigs used them 20 times more than average, so this is weak evidence either way.
 - **Other species.** Only `r sum(observations$species != "Pig")` records of other species fall in the mapped area, too few for a reliable index for any one species (`min_records` is `r min_records`), so only the pooled curve is shown. It is noisy, and its index (`r obs_cbi_of("All surveys and shooting", species = "All other species")`) should not be read as a test of whether the pig surfaces predict other species. Four of those records are buffalo with no number recorded. The 2001–2024 surveys were park-wide, so testing the other species properly would need predictions over a larger area.
 - **On one plot.** Over the mapped area, the survey and shooting records fit the dry-season surface (`r all_cbi_of("Aerial surveys, dry season")` for the surveys and `r all_cbi_of("Aerial shooting, dry season")` for the shooting) about as well as the dry-season GPS fixes do (`r all_cbi_of("GPS fixes, dry season")`). All three curves rise together up to about 7.5 on the x-axis and fall to 0 in the hotspot cells above it. The wet-season GPS fixes fit the wet-season surface better (`r all_cbi_of("GPS fixes, wet season")`), with P/E ratios up to about 30.
+
+# Landscape connectivity (betweenness)
+
+The betweenness of a cell is the number of shortest paths through the movement network that pass through it, so cells with high betweenness are the ones that movement across the landscape is funnelled through [@Bastille-Rousseau2018-fi; @Hofmann2023-ii]. It is not the same as space use: a large area the pigs use a lot can have little betweenness, while a narrow crossing between two areas can have a lot.
+
+The prediction notebook saved betweenness without normalising it, as an estimate of the number of shortest paths between all ordered pairs of cells (from 1,000 randomly chosen source cells). Here it is divided by the number of ordered pairs of other cells, $(n - 1)(n - 2)$, so it is the proportion of the shortest paths between all pairs of cells that pass through the cell. All three networks have the same cells, so the surfaces are on the same scale. As in the prediction notebook, they are shown on a square-root scale, as a few corridors hold far more shortest paths than anywhere else.
+
+```{r}
+#| label: import-betweenness
+
+betweenness <- rast(paste0(model_dir, betweenness_files))
+names(betweenness) <- names(betweenness_files)
+betweenness
+
+# proportion of the shortest paths between all ordered pairs of cells
+n_cells <- ncell(betweenness)
+betweenness <- betweenness / ((n_cells - 1) * (n_cells - 2))
+global(betweenness, c("min", "mean", "max"), na.rm = TRUE)
+
+betweenness_map <- betweenness
+if (mask_water) {
+  water_100 <- resample(water, betweenness_map, method = "average")
+  betweenness_map <- mask(betweenness_map, water_100 > 0.5, maskvalues = 1)
+}
+
+# NA cells are those no simulated pig entered, and the 2-cell border
+bet_df <- betweenness_map %>%
+  crop(map_ext) %>%
+  as.data.frame(xy = TRUE, na.rm = FALSE) %>%
+  pivot_longer(-c(x, y), names_to = "period", values_to = "betweenness") %>%
+  filter(!is.na(betweenness))
+
+# the same colour scale for all three surfaces
+bet_limits <- c(0, quantile(bet_df$betweenness, 0.999)[[1]])
+bet_limits
+
+# opacity, on the square-root scale, from transparent at 0 to fully opaque at a
+# quarter of the top of the colour scale, so the corridors stand out and the
+# cells on few shortest paths fade into the imagery
+bet_df <- bet_df %>%
+  mutate(alpha = pmin(sqrt(betweenness) / sqrt(bet_limits[[2]] / 4), 1))
+
+```
+
+## Whole year
+
+```{r}
+#| label: map-betweenness-overall
+#| fig-width: 7.1
+#| fig-height: 6.4
+
+p_bet_overall <- ggplot() +
+  geom_spatraster_rgb(data = sat, maxcell = 5e6) +
+  geom_raster(data = bet_df %>% filter(period == "overall"),
+              aes(x = x, y = y, fill = betweenness, alpha = alpha)) +
+  # observed GPS fixes (comment out this line to hide them)
+  geom_point(data = gps, aes(x = x1_, y = y1_), colour = gps_colour,
+             shape = 16, size = gps_size, stroke = 0, alpha = gps_alpha) +
+  scale_fill_viridis_c("Betweenness (proportion of shortest paths through the cell)",
+                       option = surface_palette, transform = "sqrt",
+                       limits = bet_limits, oob = scales::squish,
+                       labels = scales::label_percent()) +
+  scale_alpha_identity() +
+  map_scale_bar() +
+  map_north_arrow() +
+  coord_sf(crs = 3112, expand = FALSE,
+           xlim = map_bbox[c("xmin", "xmax")], ylim = map_bbox[c("ymin", "ymax")]) +
+  labs(caption = sat_credit) +
+  map_theme +
+  theme(legend.position = "bottom",
+        legend.key.width = unit(16, "mm"),
+        legend.key.height = unit(3, "mm"))
+
+p_bet_overall
+
+ggsave(paste0(outputs_dir, "betweenness_overall.png"), p_bet_overall,
+       width = figure_width, height = figure_width * map_aspect + 25,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+## Wet and dry seasons
+
+```{r}
+#| label: map-betweenness-seasons-ind
+#| fig-width: 7.1
+#| fig-height: 6.4
+
+# one season's map
+season_bet_map <- function(season_name) {
+  ggplot() +
+    geom_spatraster_rgb(data = sat, maxcell = 5e6) +
+    geom_raster(data = bet_df %>% filter(period == season_name),
+                aes(x = x, y = y, fill = betweenness, alpha = alpha)) +
+    # observed GPS fixes from the same season (comment out this line to hide them)
+    geom_point(data = gps %>% filter(season == season_name),
+               aes(x = x1_, y = y1_), colour = gps_colour,
+               shape = 16, size = gps_size, stroke = 0, alpha = gps_alpha) +
+    scale_fill_viridis_c("Betweenness (proportion of shortest paths through the cell)",
+                         option = surface_palette, transform = "sqrt",
+                         limits = bet_limits, oob = scales::squish,
+                         labels = scales::label_percent()) +
+    scale_alpha_identity() +
+    coord_sf(crs = 3112, expand = FALSE,
+             xlim = map_bbox[c("xmin", "xmax")], ylim = map_bbox[c("ymin", "ymax")]) +
+    labs(title = period_labels[[season_name]]) +
+    map_theme
+}
+
+p_bet_wet <- season_bet_map("wet") +
+  map_scale_bar() +
+  map_north_arrow() +
+  labs(caption = sat_credit) +
+  map_theme +
+  theme(legend.position = "bottom",
+        legend.key.width = unit(16, "mm"),
+        legend.key.height = unit(3, "mm"))
+
+p_bet_wet
+
+ggsave(paste0(outputs_dir, "betweenness_wet.png"), p_bet_wet,
+       width = figure_width, height = figure_width * map_aspect + 25,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+
+p_bet_dry <- season_bet_map("dry") +
+  map_scale_bar() +
+  map_north_arrow() +
+  labs(caption = sat_credit) +
+  theme(legend.position = "bottom",
+        legend.key.width = unit(16, "mm"),
+        legend.key.height = unit(3, "mm"))
+
+p_bet_dry
+
+ggsave(paste0(outputs_dir, "betweenness_dry.png"), p_bet_dry,
+       width = figure_width, height = figure_width * map_aspect + 25,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+## Wet and dry seasons together
+
+```{r}
+#| label: map-betweenness-seasons-together
+#| fig-width: 7.1
+#| fig-height: 3.8
+
+p_bet_seasons <- (season_bet_map("wet") + map_scale_bar(width_hint = 0.3) |
+                    season_bet_map("dry") + map_north_arrow()) +
+  plot_layout(guides = "collect") +
+  plot_annotation(tag_levels = "A", caption = sat_credit) &
+  theme(legend.position = "bottom",
+        legend.key.width = unit(16, "mm"),
+        legend.key.height = unit(3, "mm"),
+        plot.caption = element_text(size = 5.5, colour = "grey30"))
+
+p_bet_seasons
+
+ggsave(paste0(outputs_dir, "betweenness_wet_dry.png"), p_bet_seasons,
+       width = figure_width, height = (figure_width / 2) * map_aspect + 30,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+## Wet and dry seasons, one above the other
+
+```{r}
+#| label: map-betweenness-seasons-stacked
+#| fig-width: 4.7
+#| fig-height: 9.1
+
+# width of the figure (mm): at the full figure_width, the two maps would be taller than a page
+stacked_width <- 120
+
+# each map in brackets, as / is applied before +
+p_bet_seasons_stacked <- (season_bet_map("wet") + map_scale_bar(width_hint = 0.3)) /
+  (season_bet_map("dry") + map_north_arrow()) +
+  plot_layout(guides = "collect") +
+  # the credit is wrapped, as it is wider than the maps
+  plot_annotation(tag_levels = "A", caption = str_wrap(sat_credit, 100)) &
+  theme(legend.position = "bottom",
+        legend.key.width = unit(16, "mm"),
+        legend.key.height = unit(3, "mm"),
+        plot.caption = element_text(size = 5.5, colour = "grey30"))
+
+p_bet_seasons_stacked
+
+# both maps are the full width of the figure, so each is stacked_width x map_aspect high
+ggsave(paste0(outputs_dir, "betweenness_wet_dry_stacked.png"), p_bet_seasons_stacked,
+       width = stacked_width, height = 2 * stacked_width * map_aspect + 36,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+## Whole year and seasons together
+
+The whole-year map at full width, with the wet and dry season maps side by side below it. This uses the whole-year map and the season map function from the chunks above.
+
+```{r}
+#| label: map-betweenness-all-periods
+#| fig-width: 7.1
+#| fig-height: 8.6
+
+p_bet_all_periods <- (p_bet_overall + labs(title = period_labels[["overall"]], caption = NULL)) /
+  (season_bet_map("wet") + map_scale_bar(width_hint = 0.3) | season_bet_map("dry")) +
+  # the seasonal maps are half as wide as the whole-year map, so the rows are 2:1 in height
+  plot_layout(guides = "collect", heights = c(2, 1)) +
+  plot_annotation(tag_levels = "A", caption = sat_credit) &
+  theme(legend.position = "bottom",
+        legend.key.width = unit(16, "mm"),
+        legend.key.height = unit(3, "mm"),
+        plot.caption = element_text(size = 5.5, colour = "grey30"))
+
+p_bet_all_periods
+
+ggsave(paste0(outputs_dir, "betweenness_overall_wet_dry.png"), p_bet_all_periods,
+       width = figure_width, height = 1.5 * figure_width * map_aspect + 40,
+       units = "mm", dpi = figure_dpi, bg = "white")
+
+```
+
+
 
 # Validating landscape connectivity: options
 
